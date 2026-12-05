@@ -226,3 +226,6 @@ textarea.code { font: 12px/1.4 var(--mono); color: var(--gold2); word-break: bre
 .route li div { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
 .route .both { color: var(--gold2); }
 .route .both i { font-style: normal; color: var(--muted); font-size: 12px; }
+
+/* ASCII фон үстінде мәтін оқылсын */
+.intro, .tag { text-shadow: 0 0 3px var(--night), 0 1px 10px var(--night), 0 0 18px var(--night); }
