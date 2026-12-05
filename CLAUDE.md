@@ -23,6 +23,8 @@
 - Интернет баяу болса да жылдам ашылсын: JS шамамен 11 КБ, әр сцена суреті шамамен 10 КБ (gzip).
 - Командалар: `npm run dev` (телефоннан тексеру үшін `--host`), `npm run build`, `npm run scenes` (Blender → FFmpeg → cwebp арқылы `public/scenes/*.webp` жасайды).
 
+- **Жариялау**: https://nuriksoftwareengineer-eng.github.io/LoveGame/ (GitHub Pages). `main`-ге әр `git push` жасалса, `.github/workflows/deploy.yml` сайтты өзі жинап, жариялайды (шамамен 30 секунд). Репо: https://github.com/nuriksoftwareengineer-eng/LoveGame
+
 ### Файлдар
 - `src/main.js` — экрандар, ойын логикасы, салыстыру.
 - `src/content.js` — ойындар (`GAMES`), сценалар, сұрақтар (kk/ru), интерфейс мәтіндері. Жаңа сұрақ не жаңа ойын осы жерге қосылады. Сұрақ түрлері: `text`, `choice`, `who` (`who` тек `same` режимінде).
