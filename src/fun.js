@@ -1,5 +1,5 @@
 // Мем шығару және дыбыс ойнату.
-import { MEMES, SOUNDS } from "./memes.js";
+import { MEMES, SOUNDS, Q_MEMES, CLIP_POOLS } from "./memes.js";
 
 const BASE = import.meta.env.BASE_URL;
 let ctx = null;
@@ -64,10 +64,55 @@ export function play(event, fallback) {
   } catch {}
 }
 
+// ---------- видео-мемдер ----------
+// Видеолар алдын ала жүктеледі. Телефон дыбысты видеоны тек адам экранды
+// басқаннан кейін ойнатуға рұқсат береді, сондықтан әр басуда дайын видеоларды
+// бір сәт "оятып" қоямыз (prime).
+const vids = new Map();
+const pending = new Set();
+function vidEl(src) {
+  let el = vids.get(src);
+  if (!el) {
+    el = document.createElement("video");
+    Object.assign(el, { preload: "auto", playsInline: true, src: BASE + src });
+    el.setAttribute("playsinline", "");
+    vids.set(src, el);
+    pending.add(el);
+  }
+  return el;
+}
+export function prepare(items) {
+  for (const it of items) if (it?.video) vidEl(it.video);
+}
+function prime() {
+  for (const el of pending) {
+    try {
+      el.muted = false;
+      const pr = el.play();
+      el.pause();
+      pr?.catch(() => {});
+    } catch {}
+  }
+  pending.clear();
+}
+addEventListener("pointerdown", prime, { passive: true });
+
+// Сұраққа арналған видео: нақты тізімнен, әйтпесе (өз ойыны) әр 3-сұрақта кездейсоқ
+export function clipFor(gameId, qid, index, ok) {
+  const m = Q_MEMES[`${gameId}:${qid}`];
+  if (m) return ok ? m.ok : m.no;
+  if (gameId === "custom" && index % 3 === 2) return pick("c:" + ok, ok ? CLIP_POOLS.ok : CLIP_POOLS.no);
+  return null;
+}
+export const pickClip = (pool) => pick("p:" + pool, CLIP_POOLS[pool]);
+
 // Мем: экранның жоғарғы жағынан түседі, ештеңені баспайды, өзі жоғалады
-let layer, hideT;
 export function meme(event, lang = "kk", size = "toast") {
-  const it = pick("m:" + event, MEMES[event]);
+  memeItem(pick("m:" + event, MEMES[event]), lang, size);
+}
+
+let layer, hideT, playing;
+export function memeItem(it, lang = "kk", size = "toast") {
   if (!it) return;
   if (!layer) {
     layer = document.createElement("div");
@@ -76,17 +121,26 @@ export function meme(event, lang = "kk", size = "toast") {
     document.body.appendChild(layer);
   }
   clearTimeout(hideT);
+  if (playing) { playing.pause(); playing = null; }
   const el = document.createElement("div");
-  el.className = `meme ${size}`;
+  el.className = `meme ${size}${it.video ? " vid" : ""}`;
   const text = (it.text && (it.text[lang] || it.text.kk)) || "";
-  let media;
+  let media, ms = it.ms || (size === "big" ? 2200 : 2600);
   if (it.img) {
     media = document.createElement("img");
     media.src = BASE + it.img;
     media.alt = "";
   } else if (it.video) {
-    media = document.createElement("video");
-    Object.assign(media, { src: BASE + it.video, autoplay: true, muted: true, loop: true, playsInline: true });
+    media = vidEl(it.video);
+    pending.delete(media);
+    media.muted = muted;
+    media.loop = false;
+    try { media.currentTime = 0; } catch {}
+    media.play().catch(() => { media.muted = true; media.play().catch(() => {}); });
+    playing = media;
+    // видео біткенше көрсетеміз (ең көбі 9 сек)
+    ms = Math.min(9000, ((media.duration || 6) * 1000) | 0);
+    media.onended = () => hide(el, 0);
   } else {
     media = document.createElement("div");
     media.className = "memoji";
@@ -96,8 +150,15 @@ export function meme(event, lang = "kk", size = "toast") {
   cap.textContent = text;
   el.append(media, cap);
   layer.replaceChildren(el);
-  hideT = setTimeout(() => {
-    el.classList.add("out");
-    setTimeout(() => el.remove(), 450);
-  }, it.ms || (size === "big" ? 2200 : 2600));
+  hideT = setTimeout(() => hide(el), ms);
+}
+
+function hide(el) {
+  clearTimeout(hideT);
+  if (!el.isConnected || el.classList.contains("out")) return;
+  el.classList.add("out");
+  setTimeout(() => {
+    el.querySelector("video")?.pause();
+    el.remove();
+  }, 450);
 }

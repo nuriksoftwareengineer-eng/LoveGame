@@ -6,7 +6,7 @@ import "./style.css";
 import { AsciiBg, scramble } from "./ascii.js";
 import { GAMES, T } from "./content.js";
 import { loadState, saveState, encode, decode } from "./store.js";
-import { play, meme, unlockAudio, setMuted } from "./fun.js";
+import { play, meme, memeItem, clipFor, pickClip, prepare, unlockAudio, setMuted } from "./fun.js";
 import { sanitizeDef, defToGame } from "./custom.js";
 import { storyCard } from "./card.js";
 
@@ -28,6 +28,9 @@ let qStart = 0; // сұрақ ашылған уақыт
 let qKey = "";
 let wheelRot = 0;
 let lastResult = null;
+let rqClips = { key: "" }; // осы сұраққа дайындалған видео-мемдер
+let thinkClip = null, thinkKey = "";
+let winClip = null;
 
 // ---------- көмекшілер ----------
 const G = () => (S.games[S.cur] ||= freshGame()); // ағымдағы ойынның сақталған күйі
@@ -536,8 +539,8 @@ function armIdle() {
   idleT = setTimeout(() => {
     if (screen !== "q" || QS()[G().qi] !== q || answered(G().ans[q.id])) return;
     idleShown.add(key);
-    meme("think", S.lang);
-    play("think");
+    if (thinkClip) memeItem(thinkClip, S.lang, "toast");
+    else { meme("think", S.lang); play("think"); }
   }, 5000);
 }
 
@@ -552,8 +555,31 @@ function enterFx(s) {
 
 // Сәйкес / сәйкес емес реакциясы
 function react(ok) {
+  const clip = rqClips[ok ? "ok" : "no"];
+  if (clip) return memeItem(clip, S.lang, "big"); // видеоның өз дыбысы бар
   play(ok ? "match" : "mismatch");
   meme(ok ? "match" : "mismatch", S.lang);
+}
+
+// Келесі видеоларды алдын ала жүктеу
+function prepClips() {
+  if (screen === "rq") {
+    const q = QS()[G().rv.qi];
+    const key = S.cur + ":" + q.id;
+    if (rqClips.key !== key) {
+      const i = QS().indexOf(q);
+      rqClips = { key, ok: clipFor(S.cur, q.id, i, true), no: clipFor(S.cur, q.id, i, false) };
+      prepare([rqClips.ok, rqClips.no]);
+    }
+  }
+  if (screen === "q") {
+    const key = S.cur + ":" + QS()[G().qi].id;
+    if (thinkKey !== key) { thinkKey = key; thinkClip = pickClip("think"); prepare([thinkClip]); }
+  }
+  if (screen === "ready" || (screen === "rq" && G().rv.qi >= QS().length - 2)) {
+    winClip ||= pickClip("win");
+    prepare([winClip]);
+  }
 }
 
 const emptyDraft = () => ({
@@ -700,14 +726,19 @@ const actions = {
     save();
     render();
     if (v) heartsAt(key ? $(`.dir[data-key="${key}"] .pair`) : $(".pair"));
-    react(v > 0);
+    if (!isGuess()) react(v > 0);
+    else {
+      const pt = G().rv.pts[q.id];
+      if (pt.ab !== undefined && pt.ba !== undefined) react(pt.ab > 0 || pt.ba > 0);
+    }
   },
   rNext() {
     G().rv.open = false;
     if (G().rv.qi === QS().length - 1) {
       go("result");
-      play("win");
-      meme("win", S.lang, "big");
+      if (winClip) memeItem(winClip, S.lang, "big");
+      else { play("win"); meme("win", S.lang, "big"); }
+      winClip = null;
       setTimeout(() => { heartsAt($(".score")); setTimeout(() => heartsAt($(".score")), 500); }, 300);
       return;
     }
@@ -852,6 +883,7 @@ function render() {
     if (key !== qKey) { qKey = key; qStart = performance.now(); }
     armIdle();
   } else qKey = "";
+  prepClips();
 }
 
 // Баспа машинкасы эффектісі (биіктік алдын ала сақталады, карта секірмейді)

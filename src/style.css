@@ -282,3 +282,10 @@ textarea.code { font: 12px/1.4 var(--mono); color: var(--gold2); word-break: bre
 }
 .opts.two { grid-template-columns: 1fr 1fr; margin-top: 8px; }
 .opts.two input { margin: 0; }
+
+/* видео-мемдер */
+.meme.vid video { display: block; background: #000; }
+.meme.toast.vid { flex-direction: column; text-align: center; padding: 8px; }
+.meme.toast.vid video { width: 130px; height: auto; max-height: 30vh; object-fit: contain; }
+.meme.big.vid { margin-top: 10vh; }
+.meme.big.vid video { width: min(68vw, 270px); height: auto; max-height: 52vh; object-fit: contain; }

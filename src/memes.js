@@ -41,6 +41,79 @@ export const MEMES = {
   ],
 };
 
+// ---------- ВИДЕО-МЕМДЕР (дыбысымен) ----------
+// Файлдар: public/memes/<атауы>.mp4. Жаңасын қосу: файлды сал да, осында тірке.
+const v = (file, kk, ru) => ({ video: `memes/${file}.mp4`, text: { kk, ru } });
+export const CLIPS = {
+  yay: v("yay-babushka", "Ееее! 🥳", "Ееее! 🥳"),
+  cryLaugh: v("cry-laugh", "Жыласам ба, күлсем бе 😂", "Плакать или смеяться 😂"),
+  dance: v("dance-stage", "Бірге билейміз! 💃", "Танцуем! 💃"),
+  poolLaugh: v("pool-laugh", "😂😂😂", "😂😂😂"),
+  risitas: v("risitas", "Күлкіден жығылдым 🤣", "Упал со смеху 🤣"),
+  make: v("make", "Мәке, қатты кетіп барасыз 🔥", "Мәке, вы слишком 🔥"),
+  tired: v("tired", "Шаршап кеттім…", "Я устал…"),
+  kaif: v("kaif", "Кайфавать етіп отырмыз 😌", "Кайфуем 😌"),
+  quarrel: v("quarrel", "Ұрысқаннан кейін… 📱", "После ссоры… 📱"),
+  passport: v("passport", "Төлқұжат дайын ✈️", "Загран готов ✈️"),
+  aldar: v("aldar-think", "Алдар Көсе есептеп жатыр 🤔", "Алдар Косе считает 🤔"),
+  kairosh: v("kairosh", "Қайрош билейді! 🕺", "Кайрош танцует! 🕺"),
+  facepalm: v("facepalm", "🤦", "🤦"),
+  clap: v("clap", "👏👏👏", "👏👏👏"),
+  hasbulla: v("hasbulla", "Хасбулла риза 😂", "Хасбулла доволен 😂"),
+  astagfir: v("astagfirullah", "Астағфируллаһ 😳", "Астагфируллах 😳"),
+  later: v("later", "Үш сағаттан кейін… ⏳", "Три часа спустя… ⏳"),
+  marmot: v("marmot", "АААА! 😱", "АААА! 😱"),
+  homelander: v("homelander", "Жарайсыңдар 👏", "Браво 👏"),
+  crying: v("crying", "Жүрегім ауырды 😭", "Сердце разбито 😭"),
+  dada: v("dada", "Да, да, да! ✅", "Да, да, да! ✅"),
+  net: v("net", "НЕТ ❌", "НЕТ ❌"),
+  cheee: v("cheee", "Чёёё? 🤨", "Чёёё? 🤨"),
+  sad: v("sad", "Это печально 😔", "Это печально 😔"),
+  babka: v("babka-dance", "Әже де билеп кетті 💃", "Бабушка пустилась в пляс 💃"),
+  goodnight: v("goodnight", "Тәтті түс 😴", "Спокойной ночи 😴"),
+  bear: v("bear", "…үнсіздік 🐻", "…тишина 🐻"),
+  derzost: v("derzost", "Міне, батылдық! 😎", "Вот это дерзость! 😎"),
+  panda: v("panda", "Қалай екенін білмеймін 🐼", "Как — я не знаю 🐼"),
+  dymzhok: v("dym-zhok", "Биыл дым жоқ 🤷", "В этом году — ничего 🤷"),
+};
+
+// Қай сұраққа қай видео (әр 2–3 сұрақ сайын). ok — сәйкес келсе, no — келмесе.
+const C = CLIPS;
+export const Q_MEMES = {
+  // «Біздің тарих»
+  "story:impr": { ok: C.dada, no: C.cheee },
+  "story:vibe": { ok: C.hasbulla, no: C.bear },
+  "story:funny": { ok: C.risitas, no: C.cryLaugh },
+  "story:money": { ok: C.kaif, no: C.dymzhok },
+  "story:sorry": { ok: C.quarrel, no: C.facepalm },
+  "story:romance": { ok: C.make, no: C.astagfir },
+  "story:trip": { ok: C.passport, no: C.net },
+  "story:wish": { ok: C.homelander, no: C.sad },
+  // «Мені қаншалықты білесің»
+  "know:morning": { ok: C.yay, no: C.tired },
+  "know:gift": { ok: C.babka, no: C.net },
+  "know:spend": { ok: C.derzost, no: C.dymzhok },
+  "know:annoy": { ok: C.homelander, no: C.facepalm },
+  "know:fear": { ok: C.marmot, no: C.cheee },
+  "know:power": { ok: C.dance, no: C.panda },
+  "know:dish": { ok: C.kaif, no: C.cheee },
+  "know:nye": { ok: C.kairosh, no: C.goodnight },
+  // «Жаңа жыл квесті»
+  "quest:m2": { ok: C.yay, no: C.bear },
+  "quest:t2": { ok: C.dance, no: C.marmot },
+  "quest:c2": { ok: C.kairosh, no: C.sad },
+  "quest:h2": { ok: C.kaif, no: C.cheee },
+  "quest:e2": { ok: C.make, no: C.crying },
+};
+
+// «Өз ойының» және басқа сұрақтар үшін кездейсоқ видеолар
+export const CLIP_POOLS = {
+  ok: [C.dada, C.clap, C.hasbulla, C.kairosh, C.yay, C.homelander, C.poolLaugh],
+  no: [C.net, C.facepalm, C.sad, C.cheee, C.crying, C.cryLaugh],
+  think: [C.aldar, C.later, C.tired, C.panda, C.bear],
+  win: [C.dance, C.babka],
+};
+
 export const SOUNDS = {
   scene: ["synth:chime"],
   match: ["synth:match"],
