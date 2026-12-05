@@ -6,7 +6,7 @@ import "./style.css";
 import { AsciiBg, scramble } from "./ascii.js";
 import { GAMES, T } from "./content.js";
 import { loadState, saveState, encode, decode } from "./store.js";
-import { play, meme, memeItem, clipFor, pickClip, prepare, unlockAudio, setMuted } from "./fun.js";
+import { play, meme, memeItem, clipFor, clipByText, pickClip, prepare, unlockAudio, setMuted } from "./fun.js";
 import { sanitizeDef, defToGame } from "./custom.js";
 import { storyCard } from "./card.js";
 
@@ -117,15 +117,18 @@ function inputFor(q, v, f) {
   const opts = q.type === "who"
     ? [["me", `${esc(S.me)} (${t().me})`], ["partner", esc(S.partner)]]
     : L(q.opts).map((o, i) => [i, esc(o)]);
+  const own = q.type === "choice" && typeof v === "string"; // «өз сөзім» жауабы
   return `<div class="opts">${opts.map(([val, label]) =>
-    `<button class="opt ${v === val ? "on" : ""}" data-act="pick" data-f="${f}" data-v="${val}">${label}</button>`).join("")}</div>`;
+    `<button class="opt ${v === val ? "on" : ""}" data-act="pick" data-f="${f}" data-v="${val}">${label}</button>`).join("")}
+    ${q.type === "choice" ? `<button class="opt own ${own ? "on" : ""}" data-act="own" data-f="${f}">${t().ownWords}</button>
+    ${own ? `<textarea class="txt own-txt" data-f="${f}" maxlength="120" rows="2" placeholder="${t().ownPh}">${esc(v)}</textarea>` : ""}` : ""}</div>`;
 }
 
 // Жауапты көрсетуге дайындау (who → есім, choice → нұсқа мәтіні)
 function show(q, v, who) {
   if (!filled(v)) return "—";
   if (q.type === "who") return v === "me" ? who.me : who.partner;
-  if (q.type === "choice") return L(q.opts)[v] ?? "—";
+  if (q.type === "choice") return typeof v === "string" ? v : L(q.opts)[v] ?? "—";
   return v;
 }
 
@@ -569,6 +572,13 @@ function prepClips() {
     if (rqClips.key !== key) {
       const i = QS().indexOf(q);
       rqClips = { key, ok: clipFor(S.cur, q.id, i, true), no: clipFor(S.cur, q.id, i, false) };
+      // өз сөзімен жазылған жауаптар болса — мәтінге сай мем
+      const p = partnerData();
+      const words = [G().ans[q.id], p?.a[q.id]]
+        .flatMap((x) => (x && typeof x === "object" ? [x.s, x.g] : [x]))
+        .filter((x) => typeof x === "string").join(" ");
+      const byText = clipByText(words);
+      if (byText) rqClips.ok = rqClips.no = byText;
       prepare([rqClips.ok, rqClips.no]);
     }
   }
@@ -639,14 +649,27 @@ const actions = {
     setVal(el.dataset.f, q.type === "choice" ? Number(v) : v);
     // бетті қайта салмай, тек таңдауды белгілейміз (скролл секірмесін)
     el.parentElement.querySelectorAll(".opt").forEach((b) => b.classList.toggle("on", b === el));
+    el.parentElement.querySelector(".own-txt")?.remove();
     armIdle(); // guess режимінде екінші жауап әлі жоқ болуы мүмкін
+  },
+  // «Өз сөзім»: нұсқаның орнына өз мәтінін жазады
+  own(el) {
+    const f = el.dataset.f;
+    const q = QS()[G().qi];
+    const cur = isGuess() ? G().ans[q.id]?.[f] : G().ans[q.id];
+    if (typeof cur !== "string") setVal(f, "");
+    const y = scrollY;
+    render();
+    scrollTo(0, y);
+    app.querySelector(`.own-txt[data-f="${f}"]`)?.focus();
   },
   nextQ() {
     const q = QS()[G().qi];
     const v = G().ans[q.id];
     if (!answered(v)) return;
     // мәтінді тазалау
-    if (q.type === "text") G().ans[q.id] = isGuess() ? { s: v.s.trim(), g: v.g.trim() } : v.trim();
+    const tr = (x) => (typeof x === "string" ? x.trim() : x);
+    G().ans[q.id] = isGuess() ? { s: tr(v.s), g: tr(v.g) } : tr(v);
     // ойлану уақыты (бір сұраққа ең көбі 120 сек)
     const th = (G().think ||= {});
     th[q.id] = Math.min(120, Math.round(((th[q.id] || 0) + (performance.now() - qStart) / 1000) * 10) / 10);
@@ -698,12 +721,13 @@ const actions = {
     const a = G().ans[q.id], b = p.a[q.id];
     G().rv.open = true;
     let hit = false;
+    const num = (x) => typeof x === "number";
     if (isGuess()) {
-      if (q.type !== "text") {
+      if (q.type !== "text" && [a?.s, a?.g, b?.s, b?.g].every(num)) {
         G().rv.pts[q.id] = { ab: a?.g === b?.s ? 10 : 0, ba: b?.g === a?.s ? 10 : 0 };
         hit = G().rv.pts[q.id].ab || G().rv.pts[q.id].ba;
       }
-    } else if (q.type === "choice") {
+    } else if (q.type === "choice" && num(a) && num(b)) {
       G().rv.pts[q.id] = a === b ? 10 : 0;
       hit = a === b;
     } else if (q.type === "who") {

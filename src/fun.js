@@ -1,5 +1,5 @@
 // Мем шығару және дыбыс ойнату.
-import { MEMES, SOUNDS, Q_MEMES, CLIP_POOLS } from "./memes.js";
+import { MEMES, SOUNDS, Q_MEMES, CLIP_POOLS, TEXT_MEMES } from "./memes.js";
 
 const BASE = import.meta.env.BASE_URL;
 let ctx = null;
@@ -103,6 +103,12 @@ export function clipFor(gameId, qid, index, ok) {
   if (m) return ok ? m.ok : m.no;
   if (gameId === "custom" && index % 3 === 2) return pick("c:" + ok, ok ? CLIP_POOLS.ok : CLIP_POOLS.no);
   return null;
+}
+// Жауаптың мәтініне қарап видео таңдау (кілт сөздер)
+export function clipByText(text) {
+  const tx = " " + String(text || "").toLowerCase().replace(/\s+/g, " ") + " ";
+  if (tx.trim().length < 2) return null;
+  return TEXT_MEMES.find((r) => r.words.some((w) => tx.includes(w)))?.clip || null;
 }
 export const pickClip = (pool) => pick("p:" + pool, CLIP_POOLS[pool]);
 
