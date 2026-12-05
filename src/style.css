@@ -229,3 +229,56 @@ textarea.code { font: 12px/1.4 var(--mono); color: var(--gold2); word-break: bre
 
 /* ASCII фон үстінде мәтін оқылсын */
 .intro, .tag { text-shadow: 0 0 3px var(--night), 0 1px 10px var(--night), 0 0 18px var(--night); }
+
+/* ---------- дыбыс батырмасы ---------- */
+.tools { display: flex; gap: 6px; }
+
+/* ---------- мемдер (ештеңені баспайды) ---------- */
+.meme-layer {
+  position: fixed; inset: 0 0 auto 0; z-index: 20; pointer-events: none;
+  display: flex; justify-content: center; padding-top: max(10px, env(safe-area-inset-top));
+}
+.meme {
+  display: flex; align-items: center; gap: 10px; max-width: min(88vw, 360px);
+  background: rgba(10,14,34,.88); border: 1px solid var(--line); border-radius: 18px;
+  padding: 8px 14px 8px 10px; color: var(--text); font-size: 14px; line-height: 1.3;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45); animation: memeIn .5s cubic-bezier(.2,1.4,.4,1) both;
+}
+.meme.big { flex-direction: column; text-align: center; padding: 14px 20px; margin-top: 18vh; font-size: 16px; }
+.meme.out { animation: memeOut .45s ease-in both; }
+.memoji { font-size: 30px; line-height: 1; }
+.meme.big .memoji { font-size: 64px; }
+.meme img, .meme video { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; }
+.meme.big img, .meme.big video { width: 200px; height: auto; max-height: 220px; }
+@keyframes memeIn { from { transform: translateY(-120%) rotate(-4deg); opacity: 0; } }
+@keyframes memeOut { to { transform: translateY(-140%); opacity: 0; } }
+
+/* ---------- жеңімпаз, тілек ---------- */
+.winner {
+  margin: 14px 0 4px; padding: 10px; border-radius: 14px; text-align: center; font-weight: 700;
+  color: var(--gold2); background: rgba(255,207,90,.1); border: 1px solid rgba(255,207,90,.35);
+}
+.wheel-wrap { position: relative; width: 260px; height: 260px; margin: 8px auto 12px; }
+.wheel {
+  width: 100%; height: 100%; border-radius: 50%; position: relative;
+  border: 4px solid var(--gold); box-shadow: 0 0 30px rgba(255,190,80,.35), inset 0 0 20px rgba(0,0,0,.5);
+  transition: transform 3.6s cubic-bezier(.15,.85,.2,1);
+}
+.wheel span { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; font-size: 26px; display: grid; place-items: center; }
+.pin { position: absolute; left: 50%; top: -14px; transform: translateX(-50%); z-index: 2; color: var(--red); font-size: 26px; text-shadow: 0 2px 6px #000; }
+.big-task {
+  font-size: 22px; font-weight: 700; text-align: center; padding: 22px 14px; margin: 10px 0;
+  border-radius: 16px; background: rgba(232,35,63,.14); border: 1px dashed rgba(232,35,63,.55);
+}
+
+/* ---------- өз ойыныңды жаса ---------- */
+.build-btn { margin-top: 10px; }
+.bq { border: 1px solid var(--line); border-radius: 14px; padding: 10px; margin: 10px 0; background: rgba(8,12,30,.35); }
+.bq-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.bq-h b { color: var(--gold2); font-family: var(--mono); }
+.bq-h select {
+  flex: 1; font: inherit; color: var(--text); background: rgba(8,12,30,.7);
+  border: 1px solid var(--line); border-radius: 10px; padding: 8px;
+}
+.opts.two { grid-template-columns: 1fr 1fr; margin-top: 8px; }
+.opts.two input { margin: 0; }

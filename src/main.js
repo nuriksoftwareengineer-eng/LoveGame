@@ -6,21 +6,32 @@ import "./style.css";
 import { AsciiBg, scramble } from "./ascii.js";
 import { GAMES, T } from "./content.js";
 import { loadState, saveState, encode, decode } from "./store.js";
+import { play, meme, unlockAudio, setMuted } from "./fun.js";
+import { sanitizeDef, defToGame } from "./custom.js";
+import { storyCard } from "./card.js";
 
 const app = document.getElementById("app");
 const bg = new AsciiBg(document.getElementById("bg"), document.getElementById("fx"));
 bg.preload(["tree", "city", "market", "home", "mountain"]);
 
-const freshGame = () => ({ ans: {}, qi: 0, partnerCode: "", rv: { qi: 0, open: false, pts: {} } });
-let S = { lang: "kk", me: "", partner: "", date: "", cur: "story", games: {}, ...(loadState() || {}) };
-if (!GAMES[S.cur]) S.cur = "story";
+const freshGame = () => ({ ans: {}, qi: 0, partnerCode: "", rv: { qi: 0, open: false, pts: {} }, think: {} });
+let S = { lang: "kk", me: "", partner: "", date: "", cur: "story", games: {}, muted: false, customDef: null, ...(loadState() || {}) };
+// Ойынды id бойынша табу (өз ойыны — S.customDef ішінде)
+const gameById = (id) => (id === "custom" ? defToGame(S.customDef) : GAMES[id]);
+if (!gameById(S.cur)) S.cur = "story";
+setMuted(S.muted);
 let screen = "home";
 let afterSetup = null; // профильден кейін ашылатын ойын
 let notice = "";
+let idleT = 0; // 5 секунд таймері
+let qStart = 0; // сұрақ ашылған уақыт
+let qKey = "";
+let wheelRot = 0;
+let lastResult = null;
 
 // ---------- көмекшілер ----------
 const G = () => (S.games[S.cur] ||= freshGame()); // ағымдағы ойынның сақталған күйі
-const GM = () => GAMES[S.cur]; // ағымдағы ойынның мазмұны
+const GM = () => gameById(S.cur); // ағымдағы ойынның мазмұны
 const QS = () => GM().questions;
 const isGuess = () => GM().mode === "guess";
 const t = () => T[S.lang];
@@ -29,27 +40,44 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const filled = (x) => x !== undefined && x !== null && String(x).trim() !== "";
 const $ = (s) => app.querySelector(s);
 const save = () => saveState(S);
-const go = (s) => { screen = s; save(); render(); };
+const go = (s) => { screen = s; save(); render(); enterFx(s); };
 
 function answered(v, mode = GM().mode) {
   return mode === "guess" ? !!v && filled(v.s) && filled(v.g) : filled(v);
 }
 const countDone = (gid) => {
   const g = S.games[gid];
-  if (!g) return 0;
-  return GAMES[gid].questions.filter((q) => answered(g.ans[q.id], GAMES[gid].mode)).length;
+  const gm = gameById(gid);
+  if (!g || !gm) return 0;
+  return gm.questions.filter((q) => answered(g.ans[q.id], gm.mode)).length;
 };
 const isDone = () => QS().every((q) => answered(G().ans[q.id]));
-const myPayload = () => ({ v: 1, g: S.cur, me: S.me, partner: S.partner, date: S.date, a: G().ans });
+// Барлық сұраққа жұмсалған ойлану уақыты (секунд)
+const thinkTotal = (th = G().think) => Math.round(Object.values(th || {}).reduce((s, v) => s + (Number(v) || 0), 0));
+const myPayload = () => {
+  const o = { v: 1, g: S.cur, me: S.me, partner: S.partner, date: S.date, a: G().ans, t: thinkTotal() };
+  if (S.cur === "custom") o.def = S.customDef;
+  return o;
+};
 const partnerData = () => {
   const p = decode(G().partnerCode);
   return p && p.g === S.cur ? p : null;
 };
+const sameDef = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Сілтеме арқылы келген код: …/#c=LG1.xxxx  (hash серверге жіберілмейді)
 {
   const p = decode(location.hash);
-  if (p && GAMES[p.g]) {
+  if (p && p.g === "custom") {
+    // серігінің сұрақтарын аламыз; басқа сұрақтар болса — өз ойынымызды ауыстырамыз
+    const def = sanitizeDef(p.def);
+    if (def && !sameDef(def, S.customDef)) {
+      S.customDef = def;
+      S.games.custom = freshGame();
+    }
+    if (!def) p.g = "";
+  }
+  if (p && gameById(p.g)) {
     S.cur = p.g;
     G().partnerCode = location.hash.match(/LG1\.[A-Za-z0-9_-]+/)[0];
     if (!S.date && p.date) S.date = p.date;
@@ -69,7 +97,10 @@ function daysTogether(date) {
 const top = () => `
   <header class="top">
     <button class="logo" data-act="home">LG<b>♥</b></button>
-    <button class="lang" data-act="lang">${S.lang === "kk" ? "РУС" : "ҚАЗ"}</button>
+    <span class="tools">
+      <button class="lang" data-act="mute" aria-label="sound">${S.muted ? "🔇" : "🔊"}</button>
+      <button class="lang" data-act="lang">${S.lang === "kk" ? "РУС" : "ҚАЗ"}</button>
+    </span>
   </header>`;
 
 const progress = (i, n) => `
@@ -131,7 +162,8 @@ const screens = {
   home() {
     bg.setScene("tree");
     const days = daysTogether(S.date);
-    const cards = Object.values(GAMES).map((g) => {
+    const list = [...Object.values(GAMES), ...(S.customDef ? [gameById("custom")] : [])];
+    const cards = list.map((g) => {
       const n = countDone(g.id), total = g.questions.length;
       const status = n === 0 ? t().notStarted : n === total ? t().filled : `${n} / ${total}`;
       const mail = S.games[g.id]?.partnerCode ? " · 💌" : "";
@@ -156,6 +188,7 @@ const screens = {
           <button class="mini" data-act="setup">${t().edit}</button>
         </div>` : `<p class="intro">${t().intro}</p>`}
       <div class="games">${cards}</div>
+      <button class="btn ghost build-btn" data-act="build">${S.customDef ? t().editGame : "➕ " + t().buildTitle}</button>
       <p class="fine">🔒 ${t().privacy}</p>
     </main>`;
   },
@@ -353,6 +386,9 @@ const screens = {
       }
     }
     const [, title, text] = tiers.find(([min]) => pct >= min);
+    const w = winnerInfo(p, pct);
+    lastResult = { pct, title, line: w.line };
+    const phil = philosopher(p);
     return `${top()}
     <main class="center">
       <div class="card glass">
@@ -363,13 +399,168 @@ const screens = {
         <h2 class="h" data-scr="${esc(title)}">${esc(title)}</h2>
         <p>${text}</p>
         ${extra}
-        <button class="btn primary" data-act="rStart">${t().again}</button>
+        <div class="winner">${esc(w.line)}</div>
+        ${phil ? `<p class="fine">${esc(phil)}</p>` : ""}
+        <button class="btn primary big" data-act="toWish">${t().wishBtn}</button>
+        <button class="btn ghost" data-act="story">${t().storyBtn}</button>
+        <button class="btn ghost" data-act="rStart">${t().again}</button>
         <button class="btn ghost" data-act="home">${t().chooseGame}</button>
         <button class="btn ghost" data-act="reset">${t().reset}</button>
       </div>
     </main>`;
   },
+
+  // Жеңімпаз тілек айтады / тең болса — шешуші раунд / команда ұтылса — жаза
+  wish() {
+    bg.setScene("tree");
+    const p = partnerData();
+    const w = winnerInfo(p);
+    const g = G();
+    const doneBtn = `<button class="btn ${g.wishDone ? "primary" : "ghost"}" data-act="wishDone">${g.wishDone ? t().done : t().notDone}</button>`;
+    let body;
+    if (w.kind === "duel" && w.who === "tie") {
+      body = `
+        <h2 class="h" data-scr="${esc(t().tie)}">${esc(t().tie)}</h2>
+        <p>${t().tieText}</p>
+        <div class="row two">
+          <button class="btn primary" data-act="tieWin" data-v="me">👑 ${esc(S.me)}</button>
+          <button class="btn primary" data-act="tieWin" data-v="p">👑 ${esc(p.me)}</button>
+        </div>`;
+    } else if (w.kind === "team" && !w.ok) {
+      const list = t().forfeits;
+      body = `
+        <h2 class="h" data-scr="${esc(t().forfeitTitle)}">${esc(t().forfeitTitle)}</h2>
+        <p>${t().forfeitText}</p>
+        <div class="big-task">${esc(list[(g.forfeit || 0) % list.length])}</div>
+        <div class="row two"><button class="btn ghost" data-act="reroll">${t().reroll}</button>${doneBtn}</div>`;
+    } else {
+      const head = w.kind === "team" ? t().wishBoth : t().wishFor(w.who === "me" ? S.me : p.me);
+      const ideas = t().ideas;
+      const n = ideas.length, seg = 360 / n;
+      const grad = ideas.map((_, i) => `${i % 2 ? "#3a1020" : "#5a1a2a"} ${i * seg}deg ${(i + 1) * seg}deg`).join(",");
+      const labels = ideas.map(([e], i) => `<span style="transform:rotate(${i * seg + seg / 2}deg) translateY(-104px)">${e}</span>`).join("");
+      body = `
+        <h2 class="h" data-scr="${esc(head)}">${esc(head)}</h2>
+        <div class="wheel-wrap">
+          <div class="pin">▼</div>
+          <div class="wheel" style="background:conic-gradient(${grad});transform:rotate(${wheelRot}deg)">${labels}</div>
+        </div>
+        <button class="btn ghost" data-act="spin">${t().spin}</button>
+        <textarea id="wish" class="txt" maxlength="200" rows="2" placeholder="${t().wishPh}">${esc(g.wish || "")}</textarea>
+        <div class="row two"><button class="btn primary" data-act="saveWish">${t().saveWish}</button>${doneBtn}</div>`;
+    }
+    return `${top()}
+    <main class="center">
+      <div class="card glass">
+        <div class="chip">${GM().emoji} ${esc(w.line)}</div>
+        ${body}
+        <button class="btn ghost" data-act="toResult">${t().toResult}</button>
+      </div>
+    </main>`;
+  },
+
+  // Өз ойыныңды жаса
+  build() {
+    bg.setScene("home");
+    const d = S.draft;
+    const types = [["text", t().typeText], ["choice", t().typeChoice], ...(d.mode === "same" ? [["who", t().typeWho]] : [])];
+    const qs = d.qs.map((q, i) => `
+      <div class="bq">
+        <div class="bq-h">
+          <b>${i + 1}</b>
+          <select data-bf="type" data-i="${i}">${types.map(([v, l]) => `<option value="${v}" ${q.type === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+          ${d.qs.length > 1 ? `<button class="mini" data-act="bDel" data-i="${i}">✕</button>` : ""}
+        </div>
+        <input data-bf="text" data-i="${i}" maxlength="120" value="${esc(q.t)}" placeholder="${t().qPh}">
+        ${q.type === "choice" ? `<div class="opts two">${[0, 1, 2, 3].map((k) =>
+          `<input data-bf="opt" data-i="${i}" data-k="${k}" maxlength="40" value="${esc(q.o?.[k] || "")}" placeholder="${t().optPh(k + 1)}">`).join("")}</div>` : ""}
+      </div>`).join("");
+    return `${top()}
+    <main>
+      <div class="card glass">
+        <h2 class="h" data-scr="${esc(t().buildTitle)}">${esc(t().buildTitle)}</h2>
+        <label>${t().gameName}<input data-bf="title" maxlength="40" value="${esc(d.title)}"></label>
+        <div class="lbl">${t().modeLbl}</div>
+        <div class="row two">
+          <button class="btn ${d.mode === "same" ? "primary" : "ghost"}" data-act="bMode" data-v="same">${t().modeSame}</button>
+          <button class="btn ${d.mode === "guess" ? "primary" : "ghost"}" data-act="bMode" data-v="guess">${t().modeGuess}</button>
+        </div>
+        ${qs}
+        ${d.qs.length < 15 ? `<button class="btn ghost" data-act="bAdd">${t().addQ}</button>` : ""}
+        <p class="err" id="err"></p>
+        <button class="btn primary big" data-act="bSave">${t().saveGame}</button>
+        <button class="btn ghost" data-act="home">${t().back}</button>
+      </div>
+    </main>`;
+  },
 };
+
+// Ұпайлар: same → жалпы %, guess → екі бағыт
+function scores() {
+  const pts = G().rv.pts, max = QS().length * 10;
+  if (isGuess()) {
+    const ab = QS().reduce((s, q) => s + (pts[q.id]?.ab || 0), 0);
+    const ba = QS().reduce((s, q) => s + (pts[q.id]?.ba || 0), 0);
+    return { pct: Math.round(((ab + ba) / (2 * max)) * 100), ab, ba };
+  }
+  return { pct: Math.round((QS().reduce((s, q) => s + (pts[q.id] || 0), 0) / max) * 100) };
+}
+
+// Кім жеңді? guess — жекпе-жек (кім серігін жақсы біледі), same — команда (≥70%)
+function winnerInfo(p) {
+  const sc = scores();
+  if (isGuess()) {
+    let who = sc.ab > sc.ba ? "me" : sc.ba > sc.ab ? "p" : G().tieWinner || "tie";
+    const line = who === "tie" ? t().tie : t().winner(who === "me" ? S.me : p.me);
+    return { kind: "duel", who, line };
+  }
+  const ok = sc.pct >= 70;
+  return { kind: "team", ok, line: ok ? t().teamWin : t().teamLose };
+}
+
+// Ең ұзақ ойланған адам — «философ»
+function philosopher(p) {
+  const mine = thinkTotal(), theirs = Number(p.t) || 0;
+  if (!mine && !theirs) return "";
+  return mine >= theirs ? t().philosopher(S.me, mine) : t().philosopher(p.me, Math.round(theirs));
+}
+
+// 5 секунд жауап болмаса — жоғарыдан кішкентай мем (бір сұраққа бір рет)
+const idleShown = new Set();
+function armIdle() {
+  clearTimeout(idleT);
+  if (screen !== "q") return;
+  const q = QS()[G().qi];
+  const key = S.cur + ":" + q.id;
+  if (idleShown.has(key)) return;
+  idleT = setTimeout(() => {
+    if (screen !== "q" || QS()[G().qi] !== q || answered(G().ans[q.id])) return;
+    idleShown.add(key);
+    meme("think", S.lang);
+    play("think");
+  }, 5000);
+}
+
+// Экранға кіргендегі эффектілер (сцена мемі мен дыбысы)
+function enterFx(s) {
+  if (s === "sceneIntro" || s === "rScene") {
+    const q = QS()[s === "rScene" ? G().rv.qi : G().qi];
+    play("scene_" + q.scene.id, "scene");
+    meme("scene_" + q.scene.id, S.lang, "big");
+  }
+}
+
+// Сәйкес / сәйкес емес реакциясы
+function react(ok) {
+  play(ok ? "match" : "mismatch");
+  meme(ok ? "match" : "mismatch", S.lang);
+}
+
+const emptyDraft = () => ({
+  title: "",
+  mode: "same",
+  qs: [{ type: "text", t: "" }, { type: "choice", t: "", o: ["", "", "", ""] }, { type: "who", t: "" }],
+});
 
 function heartsAt(el) {
   if (!el) return;
@@ -422,6 +613,7 @@ const actions = {
     setVal(el.dataset.f, q.type === "choice" ? Number(v) : v);
     // бетті қайта салмай, тек таңдауды белгілейміз (скролл секірмесін)
     el.parentElement.querySelectorAll(".opt").forEach((b) => b.classList.toggle("on", b === el));
+    armIdle(); // guess режимінде екінші жауап әлі жоқ болуы мүмкін
   },
   nextQ() {
     const q = QS()[G().qi];
@@ -429,6 +621,9 @@ const actions = {
     if (!answered(v)) return;
     // мәтінді тазалау
     if (q.type === "text") G().ans[q.id] = isGuess() ? { s: v.s.trim(), g: v.g.trim() } : v.trim();
+    // ойлану уақыты (бір сұраққа ең көбі 120 сек)
+    const th = (G().think ||= {});
+    th[q.id] = Math.min(120, Math.round(((th[q.id] || 0) + (performance.now() - qStart) / 1000) * 10) / 10);
     if (G().qi === QS().length - 1) {
       go("done");
       setTimeout(() => heartsAt($(".h")), 200);
@@ -463,7 +658,8 @@ const actions = {
     const p = decode(raw);
     const err = $("#err");
     if (!p) { err.textContent = t().badCode; return; }
-    if (p.g !== S.cur) { err.textContent = t().wrongGame(L(GAMES[p.g]?.title) || "?"); return; }
+    if (p.g !== S.cur) { err.textContent = t().wrongGame(L(gameById(p.g)?.title) || "?"); return; }
+    if (p.g === "custom" && !sameDef(sanitizeDef(p.def), S.customDef)) { err.textContent = t().diffDef; return; }
     if (raw.includes(encode(myPayload()))) { err.textContent = t().sameCode; return; }
     G().partnerCode = raw.match(/LG1\.[A-Za-z0-9_-]+/)[0];
     go("ready");
@@ -491,7 +687,9 @@ const actions = {
     }
     save();
     render();
+    const scored = G().rv.pts[q.id] !== undefined;
     if (hit) setTimeout(() => heartsAt($(".pair")), 650);
+    if (scored) setTimeout(() => screen === "rq" && react(!!hit), 700);
   },
   judge(el) {
     const q = QS()[G().rv.qi];
@@ -502,16 +700,106 @@ const actions = {
     save();
     render();
     if (v) heartsAt(key ? $(`.dir[data-key="${key}"] .pair`) : $(".pair"));
+    react(v > 0);
   },
   rNext() {
     G().rv.open = false;
     if (G().rv.qi === QS().length - 1) {
       go("result");
+      play("win");
+      meme("win", S.lang, "big");
       setTimeout(() => { heartsAt($(".score")); setTimeout(() => heartsAt($(".score")), 500); }, 300);
       return;
     }
     G().rv.qi++;
     go(QS()[G().rv.qi].first ? "rScene" : "rq");
+  },
+  mute(el) {
+    S.muted = !S.muted;
+    setMuted(S.muted);
+    save();
+    el.textContent = S.muted ? "🔇" : "🔊";
+  },
+  // --- тілек / жаза ---
+  toWish() { go("wish"); },
+  toResult() { go("result"); },
+  tieWin(el) { G().tieWinner = el.dataset.v; save(); render(); play("win"); },
+  reroll() {
+    const n = t().forfeits.length;
+    G().forfeit = ((G().forfeit || 0) + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    save(); render();
+  },
+  wishDone() { G().wishDone = !G().wishDone; save(); render(); if (G().wishDone) heartsAt($(".card")); },
+  saveWish(el) {
+    G().wish = $("#wish").value.trim();
+    save();
+    el.textContent = "✓";
+  },
+  spin(el) {
+    const ideas = t().ideas, n = ideas.length, seg = 360 / n;
+    const k = Math.floor(Math.random() * n);
+    const a = k * seg + seg / 2;
+    wheelRot = wheelRot - (wheelRot % 360) + 1800 + (360 - a);
+    $(".wheel").style.transform = `rotate(${wheelRot}deg)`;
+    el.disabled = true;
+    play("think");
+    setTimeout(() => {
+      if (screen !== "wish") return;
+      const ta = $("#wish");
+      ta.value = ideas[k].join(" ");
+      G().wish = ta.value;
+      save();
+      el.disabled = false;
+      play("match");
+      heartsAt($(".wheel"));
+    }, 3700);
+  },
+  async story(el) {
+    const p = partnerData();
+    if (!p || !lastResult) return;
+    el.disabled = true;
+    try {
+      await storyCard({
+        names: `${S.me} ♥ ${p.me}`,
+        pct: lastResult.pct,
+        title: lastResult.title,
+        line: lastResult.line,
+        game: `${GM().emoji} ${L(GM().title)}`,
+        url: location.origin + location.pathname,
+        bgCanvas: document.getElementById("bg"),
+      });
+    } finally { el.disabled = false; }
+  },
+  // --- өз ойыныңды жаса ---
+  build() {
+    const d = S.customDef;
+    S.draft = d
+      ? { title: d.title, mode: d.mode, qs: d.qs.map((q) => ({ type: q.type, t: q.t, o: q.o ? [...q.o, "", "", ""].slice(0, 4) : ["", "", "", ""] })) }
+      : emptyDraft();
+    go("build");
+  },
+  bMode(el) {
+    S.draft.mode = el.dataset.v;
+    if (S.draft.mode === "guess") S.draft.qs.forEach((q) => { if (q.type === "who") q.type = "text"; });
+    save(); render();
+  },
+  bAdd() {
+    S.draft.qs.push({ type: "text", t: "", o: ["", "", "", ""] });
+    save(); render();
+    window.scrollTo(0, document.body.scrollHeight);
+    app.querySelectorAll('[data-bf="text"]')[S.draft.qs.length - 1]?.focus();
+  },
+  bDel(el) { S.draft.qs.splice(Number(el.dataset.i), 1); save(); render(); },
+  bSave() {
+    const d = S.draft;
+    const bad = d.qs.some((q) => !q.t.trim() || (q.type === "choice" && (q.o || []).filter((o) => o.trim()).length < 2));
+    const def = sanitizeDef(d);
+    if (bad || !def) { $("#err").textContent = t().bInvalid; return; }
+    if (!sameDef(def, S.customDef)) { S.customDef = def; S.games.custom = freshGame(); }
+    S.cur = "custom";
+    delete S.draft;
+    if (!S.me || !S.partner) { afterSetup = "custom"; return go("setup"); }
+    continueGame();
   },
 };
 
@@ -523,18 +811,47 @@ app.addEventListener("click", (e) => {
 
 // Мәтін жазған сайын сақтаймыз (бет жаңарса да жоғалмайды)
 app.addEventListener("input", (e) => {
-  if (e.target.matches("textarea.txt")) setVal(e.target.dataset.f, e.target.value);
+  if (e.target.matches("textarea.txt[data-f]")) { setVal(e.target.dataset.f, e.target.value); armIdle(); }
+  const bf = e.target.dataset.bf;
+  if (bf && S.draft && bf !== "type") {
+    const q = S.draft.qs[Number(e.target.dataset.i)];
+    if (bf === "title") S.draft.title = e.target.value;
+    else if (bf === "text") q.t = e.target.value;
+    else if (bf === "opt") (q.o ||= ["", "", "", ""])[Number(e.target.dataset.k)] = e.target.value;
+    save();
+  }
 });
+
+// Сұрақ түрін ауыстырғанда — экранды қайта саламыз
+app.addEventListener("change", (e) => {
+  if (e.target.dataset.bf === "type" && S.draft) {
+    const q = S.draft.qs[Number(e.target.dataset.i)];
+    q.type = e.target.value;
+    q.o ||= ["", "", "", ""];
+    save(); render();
+  }
+});
+
+// Телефонда дыбыс бірінші басудан кейін ғана рұқсат етіледі
+addEventListener("pointerdown", unlockAudio, { passive: true });
 
 function render() {
   // Серіктес коды жоқ болса, ашу экрандарына кіргізбейміз
-  if (["ready", "rScene", "rq", "result"].includes(screen) && !partnerData()) screen = "done";
+  if (["ready", "rScene", "rq", "result", "wish"].includes(screen) && !partnerData()) screen = "done";
+  if (screen === "build" && !S.draft) S.draft = emptyDraft();
+  clearTimeout(idleT);
   app.innerHTML = screens[screen]();
   document.documentElement.lang = S.lang;
   app.querySelectorAll("[data-scr]").forEach((el) => scramble(el, el.dataset.scr));
   app.querySelectorAll("[data-count]").forEach(countUp);
   app.querySelectorAll("[data-type]").forEach(typeOut);
   window.scrollTo(0, 0);
+  if (screen === "q") {
+    // таймер тек жаңа сұрақта басталады (тіл ауыстырсаң — жалғаса береді)
+    const key = S.cur + ":" + QS()[G().qi].id;
+    if (key !== qKey) { qKey = key; qStart = performance.now(); }
+    armIdle();
+  } else qKey = "";
 }
 
 // Баспа машинкасы эффектісі (биіктік алдын ала сақталады, карта секірмейді)
