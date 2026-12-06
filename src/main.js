@@ -15,6 +15,7 @@ const BASE = import.meta.env.BASE_URL;
 const thumb = (key) => `${BASE}memes/thumbs/${CLIPS[key].video.split("/").pop().replace(".mp4", ".jpg")}`;
 
 const app = document.getElementById("app");
+if ("scrollRestoration" in history) history.scrollRestoration = "manual"; // қайта ашқанда бет жоғарыдан басталсын
 const bg = new AsciiBg(document.getElementById("bg"), document.getElementById("fx"));
 bg.preload(["tree", "city", "market", "home", "mountain"]);
 
@@ -100,31 +101,108 @@ function daysTogether(date) {
   return d > 0 ? d : null;
 }
 
-// ---------- жалпы бөліктер ----------
-const top = () => `
-  <header class="top">
-    <button class="logo" data-act="home">LG<b>♥</b></button>
-    <span class="tools">
-      <button class="lang" data-act="mute" aria-label="sound">${S.muted ? "🔇" : "🔊"}</button>
-      <button class="lang" data-act="lang">${S.lang === "kk" ? "РУС" : "ҚАЗ"}</button>
-    </span>
-  </header>`;
+// ---------- иконкалар (SVG, түсі мәтіннен алынады) ----------
+const PATHS = {
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  sound: '<path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  mute: '<path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+  games: '<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/>',
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+  heart: '<path d="M12 20.5s-7.5-4.6-9.6-9.2A5.3 5.3 0 0 1 12 6.2a5.3 5.3 0 0 1 9.6 5.1C19.5 15.9 12 20.5 12 20.5z"/>',
+  share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+};
+const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[n]}</svg>`;
 
-const progress = (i, n) => `
-  <div class="prog"><div style="width:${((i + 1) / n) * 100}%"></div></div>
-  <div class="prog-n">${i + 1} / ${n}</div>`;
+// ---------- есімге қазақша жалғау: Айгерімнің, Айгерімге, Айгерімді, Айгерім де ----------
+const KK_V = "аәоөұүыіеэиуяю", KK_BACK = "аоұыуя";
+function suf(name, kind) {
+  const n = String(name || "").trim();
+  if (S.lang !== "kk" || !/[а-яәғқңөұүһі]/i.test(n)) return kind === "da" && S.lang === "kk" ? n + " де" : n;
+  const low = n.toLowerCase(), last = low.slice(-1);
+  const lv = [...low].reverse().find((c) => KK_V.includes(c));
+  const b = lv ? KK_BACK.includes(lv) : false;
+  const pick = (x, y) => (b ? x : y);
+  const vow = KK_V.includes(last) && last !== "у", nas = "мнң".includes(last), son = "лрйужзу".includes(last);
+  if (kind === "gen") return n + (vow || nas ? pick("ның", "нің") : son ? pick("дың", "дің") : pick("тың", "тің"));
+  if (kind === "acc") return n + (vow ? pick("ны", "ні") : son || nas ? pick("ды", "ді") : pick("ты", "ті"));
+  if (kind === "dat") return n + (vow || nas || son ? pick("ға", "ге") : pick("қа", "ке"));
+  if (kind === "da") return n + " " + (vow || nas || son ? pick("да", "де") : pick("та", "те"));
+  return n;
+}
+
+// ---------- жалпы бөліктер ----------
+const initial = (n) => (String(n || "").trim().charAt(0) || "?").toUpperCase();
+const av = (name, k = 1, size = "") => `<span class="av av${k} ${size}">${esc(initial(name))}</span>`;
+const SCENE_IC = { city: "🌃", market: "🎪", home: "🏠", mountain: "🏔️", tree: "🎄" };
+const soundBtn = () => `<button class="ib" data-act="mute" aria-label="sound">${ic(S.muted ? "mute" : "sound")}</button>`;
+
+// Сценалар бойынша бөлінген прогресс жолағы
+function segBar(qi) {
+  const q = QS()[qi];
+  const at = q.scene.qs.findIndex((x) => x.id === q.id);
+  return `<div class="segs">${GM().scenes.map((s, i) =>
+    `<i><b style="width:${i < q.si ? 100 : i > q.si ? 0 : ((at + 1) / s.qs.length) * 100}%"></b></i>`).join("")}</div>`;
+}
+
+// Жоғарғы панель: o.back — артқа әрекеті, o.close — ✕ белгісі, o.title, o.sub, o.prog — сұрақ нөмірі
+const top = (o = {}) => `
+  <header class="appbar">
+    ${o.back ? `<button class="ib" data-act="${o.back}" aria-label="back">${ic(o.close ? "close" : "back")}</button>` : `<span class="ib-sp"></span>`}
+    <div class="ab-mid">${o.title ? `<b>${o.title}</b>` : ""}${o.sub ? `<small>${o.sub}</small>` : ""}</div>
+    ${soundBtn()}
+  </header>${o.prog !== undefined ? segBar(o.prog) : ""}`;
+
+// Таб беттерінің тақырыбы
+const pageHead = (title, sub) => `
+  <header class="phead"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${soundBtn()}</header>`;
+
+// Қалқып тұрған таб-бар
+const tabbar = (on) => `
+  <nav class="tabbar"><div class="tabpill">
+    ${[["home", "games", t().tabGames], ["results", "trophy", t().tabRes], ["setup", "heart", t().tabUs]].map(([s, i, l]) =>
+      `<button class="tab ${on === s ? "on" : ""}" data-act="${s === "results" ? "tabRes" : s}" aria-label="${l}">${ic(i)}<span>${l}</span></button>`).join("")}
+  </div></nav>`;
+
+const gameTitle = () => `${GM().emoji} ${esc(L(GM().title))}`;
+const allGames = () => [...Object.values(GAMES), ...(S.customDef ? [gameById("custom")] : [])];
+// Ойынның күйі: [класс, белгі мәтіні]
+function gameStatus(g) {
+  const n = countDone(g.id), total = g.questions.length, st = S.games[g.id];
+  if (st?.last) return ["done", `✓ ${st.last.pct}%`];
+  if (n === total && st?.partnerCode) return ["ready", t().stReady];
+  if (n === total) return ["wait", t().stWaitP(esc(suf(S.partner || "?", "acc")))];
+  if (n) return ["prog", `${n} / ${total}`];
+  return ["new", t().stNew];
+}
+
+// Шеңбер-прогресс (SVG)
+function ringSvg(pct, size, stroke) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r, h = size / 2;
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <defs><linearGradient id="rg${size}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF4D7E"/><stop offset="1" stop-color="#FF8A5B"/></linearGradient></defs>
+    <circle cx="${h}" cy="${h}" r="${r}" fill="none" class="ring-t" stroke-width="${stroke}"/>
+    <circle cx="${h}" cy="${h}" r="${r}" fill="none" stroke="url(#rg${size})" stroke-width="${stroke}" stroke-linecap="round"
+      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}" transform="rotate(-90 ${h} ${h})" class="ring-v" style="--c:${c}"/>
+  </svg>`;
+}
 
 // Сұраққа жауап беру өрісі. f — қай өріс: "" (бір жауап), "s" (өзім), "g" (болжам)
 function inputFor(q, v, f) {
   if (q.type === "text")
     return `<textarea class="txt" data-f="${f}" maxlength="200" rows="2" placeholder="${t().typeHere}">${esc(v || "")}</textarea>`;
   const opts = q.type === "who"
-    ? [["me", `${esc(S.me)} (${t().me})`], ["partner", esc(S.partner)]]
-    : L(q.opts).map((o, i) => [i, esc(o)]);
-  const own = q.type === "choice" && typeof v === "string"; // «өз сөзім» жауабы
-  return `<div class="opts">${opts.map(([val, label]) =>
-    `<button class="opt ${v === val ? "on" : ""}" data-act="pick" data-f="${f}" data-v="${val}">${label}</button>`).join("")}
-    ${q.type === "choice" ? `<button class="opt own ${own ? "on" : ""}" data-act="own" data-f="${f}">${t().ownWords}</button>
+    ? [["me", `${esc(S.me)} (${t().me})`, initial(S.me)], ["partner", esc(S.partner), initial(S.partner)]]
+    : L(q.opts).map((o, i) => [i, esc(o), "ABCDEF"[i]]);
+  const own = q.type === "choice" && typeof v === "string"; // «өз жауабым»
+  return `<div class="opts">${opts.map(([val, label, letter]) =>
+    `<button class="opt ${v === val ? "on" : ""}" data-act="pick" data-f="${f}" data-v="${val}"><span class="ol">${esc(letter)}</span><span class="ot">${label}</span></button>`).join("")}
+    ${q.type === "choice" ? `<button class="opt own ${own ? "on" : ""}" data-act="own" data-f="${f}"><span class="ol">✍️</span><span class="ot">${t().ownWords}</span></button>
     ${own ? `<textarea class="txt own-txt" data-f="${f}" maxlength="120" rows="2" placeholder="${t().ownPh}">${esc(v)}</textarea>` : ""}` : ""}</div>`;
 }
 
@@ -143,93 +221,170 @@ function storyHtml(q, me, partner) {
   return `<p class="story" data-type="${esc(text)}">${esc(text)}</p>`;
 }
 
-function flip(label, text, open, i) {
+// Аударылатын карта: label — жоғарғы жазу, name — аватар әрпі, k — аватар түсі
+function flip(label, text, open, i, k = 1, name = label) {
   return `
   <div class="flip ${open ? "open" : ""}" style="--d:${i * 180}ms">
     <div class="inner">
-      <div class="face front"><pre>?</pre><span>${esc(label)}</span></div>
-      <div class="face back"><span class="who">${esc(label)}</span><p>${esc(text)}</p></div>
+      <div class="face front"><span class="qm">?</span><span class="who">${esc(label)}</span></div>
+      <div class="face back"><span class="fb-h">${av(name, k, "xs")}<span class="who">${esc(label)}</span></span><p>${esc(text)}</p></div>
     </div>
   </div>`;
 }
 
 function sceneCard(scene, si, nextAct, backAct) {
   const title = L(scene.title);
-  return `${top()}
+  return `${top({ back: backAct || "home", close: !backAct })}
   <main class="scene-intro">
-    <div class="scene-n">${GM().emoji} ${String(si + 1).padStart(2, "0")} / ${String(GM().scenes.length).padStart(2, "0")}</div>
+    <span class="scene-chip">${SCENE_IC[scene.id] || "✨"} ${t().sceneN(si + 1)} / ${GM().scenes.length}</span>
     <h1 class="title" data-scr="${esc(title)}">${esc(title)}</h1>
     <p class="tag">${esc(L(scene.sub))}</p>
-    <div class="row">
-      ${backAct ? `<button class="btn ghost" data-act="${backAct}">${t().back}</button>` : ""}
-      <button class="btn primary" data-act="${nextAct}">${t().enter}</button>
+    <div class="actionbar row">
+      ${backAct ? `<button class="btn secondary" data-act="${backAct}">${t().back}</button>` : ""}
+      <button class="btn primary big" data-act="${nextAct}">${t().enter}</button>
     </div>
   </main>`;
 }
+
+let linkHint = false; // онбордингте «Менде сілтеме бар» түсіндірмесі
 
 // ---------- экрандар ----------
 const screens = {
   home() {
     bg.setScene("tree");
-    const days = daysTogether(S.date);
-    const list = [...Object.values(GAMES), ...(S.customDef ? [gameById("custom")] : [])];
-    const cards = list.map((g, k) => {
-      const n = countDone(g.id), total = g.questions.length;
-      const st = S.games[g.id];
-      const full = n === total;
-      const btn = full && st?.partnerCode ? t().openBtn : full ? t().doneBtn : n ? t().contBtn : t().startBtn;
+    // Алғашқы кіру: есімдер жоқ
+    if (!S.me) {
+      const fan = [["know", "a"], ["quest", "b"], ["story", "c"]].map(([id, c]) => {
+        const g = GAMES[id];
+        return `<div class="fc fc-${c}"><span class="fc-e">${g.emoji}</span><b>${esc(L(g.title))}</b><small>${t().qCount(g.questions.length)}</small></div>`;
+      }).join("");
       return `
-      <button class="game glass ${g.custom ? "mine" : ""}" data-act="open" data-g="${g.id}" style="--k:${k}">
-        <span class="gicon">${g.emoji}</span>
-        <span class="gbody">
-          <b>${esc(L(g.title))}</b>
-          <small>${esc(L(g.desc))}</small>
-          <span class="gmeta">${t().qCount(total)} · ${t().mins(Math.max(5, Math.round(total * 1.2)))}${st?.partnerCode ? " · 💌" : ""}</span>
-          <span class="gbar"><i style="width:${(n / total) * 100}%"></i></span>
-        </span>
-        <span class="gbtn">${btn} ›</span>
+      <header class="appbar clear"><span class="brand">LG<b>♥</b></span><div></div><button class="ib txt" data-act="lang">${S.lang === "kk" ? "РУС" : "ҚАЗ"}</button></header>
+      <main class="onb">
+        ${notice ? `<p class="note">${t().gotCode}</p>` : ""}
+        <div class="fan" aria-hidden="true">${fan}</div>
+        <p class="over">${t().over}</p>
+        <h1 class="display">${t().heroTitle}</h1>
+        <p class="lead">${t().heroText}</p>
+        <div class="chips">${t().chips.map((c) => `<span>${c}</span>`).join("")}</div>
+        <div class="actionbar">
+          <button class="btn primary big" data-act="setup">${t().start}</button>
+          <button class="btn ghost" data-act="haveLink">${t().haveLink}</button>
+          ${linkHint ? `<p class="fine">${t().linkHint}</p>` : ""}
+        </div>
+      </main>`;
+    }
+    const days = daysTogether(S.date);
+    const list = allGames();
+    const active = (g) => ["prog", "ready"].includes(gameStatus(g)[0]);
+    const hg = list.find((g) => g.id === S.cur && active(g)) || list.find(active) || GAMES.story;
+    const [hcls] = gameStatus(hg);
+    const hn = countDone(hg.id), htot = hg.questions.length;
+    const mins = Math.max(1, Math.round((htot - hn) * 1.2));
+    const hero = `
+      <button class="hero-card" data-act="open" data-g="${hg.id}">
+        <span class="hc-emoji" aria-hidden="true">${hg.emoji}</span>
+        <small class="over">${hcls === "ready" ? t().readyOver : hn ? t().contOver : t().startOver}</small>
+        <b class="hc-title">${esc(L(hg.title))}</b>
+        <span class="hc-sub">${hcls === "ready" ? t().partnerDone(esc(suf(S.partner, "da"))) : hn ? t().left(hn, htot, mins) : `${t().qCount(htot)} · ${t().mins(mins)}`}</span>
+        <span class="hc-bar"><i style="width:${(hn / htot) * 100}%"></i></span>
+        <span class="hc-btn">${hcls === "ready" ? t().openTogether : hn ? t().cont : t().start} ${ic("arrow")}</span>
+      </button>`;
+    const tiles = list.map((g, k) => {
+      const n = countDone(g.id), total = g.questions.length;
+      const [cls, label] = gameStatus(g);
+      return `
+      <button class="tile" data-act="open" data-g="${g.id}" style="--k:${k}">
+        <span class="t-ic">${g.emoji}</span>
+        <b>${esc(L(g.title))}</b>
+        <small>${esc(g.custom ? t().customShort : t().short[g.id] || L(g.desc))}</small>
+        <span class="tag t-${cls}">${label}</span>
+        <span class="t-bar"><i style="width:${(n / total) * 100}%"></i></span>
       </button>`;
     }).join("");
-    return `${top()}
-    <main class="center home">
-      <section class="hero">
-        <h1 class="title" data-scr="LoveGames">LoveGames</h1>
-        <p class="tag">${t().tagline}</p>
-      </section>
-      ${notice ? `<p class="note glass">${t().gotCode}</p>` : ""}
-      ${S.me ? `
-        <div class="couple glass">
-          <span class="cnames">${esc(S.me)} <b class="beat">♥</b> ${esc(S.partner)}</span>
-          ${days ? `<span class="cdays">${days} ${t().days}</span>` : ""}
-          <button class="mini" data-act="setup">${t().edit}</button>
-        </div>` : `<p class="intro glass">${t().intro}</p>`}
-      <div class="sec-h">${t().gamesLbl}</div>
-      <div class="games">${cards}</div>
-      <button class="game glass build" data-act="build">
-        <span class="gicon">➕</span>
-        <span class="gbody">
-          <b>${S.customDef ? t().editGame : t().buildTitle}</b>
-          <small>${t().buildDesc}</small>
-        </span>
-        <span class="sticker">${t().newSticker}</span>
-      </button>
+    return `
+    <main class="tabpage home">
+      <header class="hhead">
+        <span class="avs">${av(S.me, 1)}${av(S.partner, 2)}</span>
+        <span class="hh-t"><b>${esc(S.me)} & ${esc(S.partner)}</b>${days ? `<small>❤️ <span data-count="${days}">0</span> ${t().days}</small>` : ""}</span>
+        ${soundBtn()}
+      </header>
+      ${notice ? `<p class="note">${t().gotCode}</p>` : ""}
+      ${hero}
+      <div class="sec-row"><h2>${t().tabGames}</h2><small>${t().gamesN(list.length)}</small></div>
+      <div class="tiles">
+        ${tiles}
+        <button class="tile build" data-act="build" style="--k:${list.length}">
+          <span class="t-ic">🛠️</span>
+          <b>${S.customDef ? t().editGame : t().ownGame}</b>
+          <small>${t().customShort}</small>
+          <span class="tag t-neutral">${t().makeTag}</span>
+        </button>
+      </div>
       <p class="fine">🔒 ${t().privacy}</p>
-    </main>`;
+    </main>${tabbar("home")}`;
   },
 
+  // Нәтижелер табы
+  results() {
+    bg.setScene("home");
+    const list = allGames();
+    const done = list.filter((g) => S.games[g.id]?.last).sort((a, b) => S.games[b.id].last.pct - S.games[a.id].last.pct);
+    const best = done[0];
+    const sub = (g, cls) => ({ ready: t().partnerDone(esc(suf(S.partner, "da"))), wait: t().youDone, prog: t().inProgress, new: t().notStarted }[cls] || "");
+    const rows = list.map((g) => {
+      const last = S.games[g.id]?.last;
+      const [cls] = gameStatus(g);
+      const n = countDone(g.id), total = g.questions.length;
+      const tag = { ready: t().openShort, wait: "⏳", prog: `${n} / ${total}`, new: t().stNew }[cls];
+      return `
+      <button class="li" data-act="${last ? "openRes" : "open"}" data-g="${g.id}">
+        <span class="li-ic">${g.emoji}</span>
+        <span class="li-b"><b>${esc(L(g.title))}</b><small>${last ? esc(last.title) : sub(g, cls)}</small></span>
+        ${last ? `<b class="li-pct">${last.pct}%</b>` : `<span class="tag t-${cls}">${tag}</span>`}
+      </button>`;
+    }).join("");
+    return `
+    <main class="tabpage">
+      ${pageHead(t().tabRes, t().resSub)}
+      ${best ? `
+        <button class="best" data-act="openRes" data-g="${best.id}">
+          <span class="best-ring">${ringSvg(S.games[best.id].last.pct, 76, 7)}<b>${S.games[best.id].last.pct}%</b></span>
+          <span class="best-b"><small class="over gold">${t().best}</small><b>${esc(S.games[best.id].last.title)}</b><em>${best.emoji} ${esc(L(best.title))}</em></span>
+        </button>` : `
+        <div class="empty"><span>🏆</span><b>${t().emptyTitle}</b><p>${t().noRes}</p><button class="btn primary" data-act="home">${t().pickGame}</button></div>`}
+      <h2 class="h2">${t().allGames}</h2>
+      <div class="list">${rows}</div>
+    </main>${tabbar("results")}`;
+  },
+
+  // «Біз»: жұп профилі және баптаулар
   setup() {
     bg.setScene("city");
-    return `${top()}
-    <main>
-      <div class="card glass">
-        <h2 class="h" data-scr="${esc(t().couple)}">${esc(t().couple)}</h2>
-        <label>${t().myName}<input id="me" maxlength="24" value="${esc(S.me)}" autocomplete="off"></label>
-        <label>${t().partnerName}<input id="partner" maxlength="24" value="${esc(S.partner)}" autocomplete="off"></label>
-        <label>${t().metDate}<input id="date" type="date" value="${esc(S.date)}"></label>
-        <button class="btn primary" data-act="saveSetup">${t().go}</button>
-        <button class="btn ghost" data-act="home">${t().back}</button>
+    const days = daysTogether(S.date);
+    const first = !!afterSetup || !S.me;
+    return `${first ? top({ back: "home", title: t().couple }) : ""}
+    <main class="tabpage">
+      ${first ? "" : pageHead(t().tabUs)}
+      <section class="couple-card">
+        <span class="avs big">${av(S.me, 1, "lg")}<span class="hb">❤️</span>${av(S.partner, 2, "lg")}</span>
+        <b class="cc-names">${S.me || S.partner ? `${esc(S.me || "?")} & ${esc(S.partner || "?")}` : t().couple}</b>
+        ${days ? `<span class="cc-days"><b>${days}</b> ${t().days}</span>` : ""}
+      </section>
+      <h2 class="h2">${t().profile}</h2>
+      <div class="list form">
+        <label class="li"><span class="lb">${t().myName}</span><input id="me" data-pf maxlength="24" value="${esc(S.me)}" autocomplete="off" placeholder="…"></label>
+        <label class="li"><span class="lb">${t().partnerName}</span><input id="partner" data-pf maxlength="24" value="${esc(S.partner)}" autocomplete="off" placeholder="…"></label>
+        <label class="li"><span class="lb">${t().metDate}</span><input id="date" data-pf type="date" value="${esc(S.date)}"></label>
       </div>
-    </main>`;
+      ${first ? `<div class="actionbar"><button class="btn primary big" data-act="saveSetup">${t().go}</button></div>` : `
+      <h2 class="h2">${t().settings}</h2>
+      <div class="list">
+        <button class="li" data-act="lang"><span class="li-ic">${ic("globe")}</span><b class="lb">${t().langLbl}</b><span class="li-r">${t().langName} ›</span></button>
+        <button class="li" data-act="mute"><span class="li-ic">${ic(S.muted ? "mute" : "sound")}</span><b class="lb">${t().soundLbl}</b><span class="switch ${S.muted ? "" : "on"}"><i></i></span></button>
+        <div class="li"><span class="li-ic">${ic("lock")}</span><b class="lb">${t().privacyLbl}</b><span class="li-r mint">${t().onPhone}</span></div>
+      </div>`}
+    </main>${first ? "" : tabbar("setup")}`;
   },
 
   sceneIntro() {
@@ -243,44 +398,39 @@ const screens = {
     bg.setScene(q.scene.id);
     const v = G().ans[q.id];
     const body = isGuess()
-      ? `<div class="sec"><div class="lbl">👤 ${t().you}</div>${inputFor(q, v?.s, "s")}</div>
-         <div class="sec"><div class="lbl">${t().guessQ(esc(S.partner))}</div>${inputFor(q, v?.g, "g")}</div>`
+      ? `<div class="sec"><div class="lbl">${av(S.me, 1, "xs")} ${t().you}</div>${inputFor(q, v?.s, "s")}</div>
+         <div class="sec"><div class="lbl">${av(S.partner, 2, "xs")} ${t().guessQ(esc(S.partner))}</div>${inputFor(q, v?.g, "g")}</div>`
       : inputFor(q, v, "");
-    return `${top()}
-    <main>
-      ${progress(G().qi, QS().length)}
-      <div class="card glass q">
-        <div class="chip">${esc(L(q.scene.title))}${q.scene.time ? ` · ${q.scene.time}` : ""}</div>
-        ${storyHtml(q, S.me, S.partner)}
-        <h2 class="qtext">${esc(L(q))}</h2>
-        ${body}
-        <div class="row">
-          <button class="btn ghost" data-act="prevQ">${t().back}</button>
-          <button class="btn primary" data-act="nextQ" ${answered(v) ? "" : "disabled"}>${t().next}</button>
-        </div>
-      </div>
+    const last = G().qi === QS().length - 1;
+    return `${top({ back: "prevQ", title: gameTitle(), sub: t().qOf(G().qi + 1, QS().length), prog: G().qi })}
+    <main class="play">
+      <span class="scene-chip">${SCENE_IC[q.scene.id] || "✨"} ${esc(L(q.scene.title))} · ${q.scene.time || t().sceneN(q.si + 1)}</span>
+      ${storyHtml(q, S.me, S.partner)}
+      <h1 class="qtitle">${esc(L(q))}</h1>
+      ${body}
+      <div class="actionbar"><button class="btn primary big" data-act="nextQ" ${answered(v) ? "" : "disabled"}>${last ? t().finish : `${t().next} ${ic("arrow")}`}</button></div>
     </main>`;
   },
 
   done() {
     bg.setScene("tree");
-    const code = encode(myPayload());
-    return `${top()}
-    <main>
-      <div class="card glass">
-        <div class="chip">${GM().emoji} ${esc(L(GM().title))}</div>
-        <h2 class="h" data-scr="${esc(t().doneTitle)}">${esc(t().doneTitle)}</h2>
-        <p>${t().doneText}</p>
-        <label>${t().yourCode}<textarea class="code" readonly rows="3">${code}</textarea></label>
-        <div class="row">
-          <button class="btn ghost" data-act="copy">${t().copy}</button>
-          <button class="btn primary" data-act="share">${t().share}</button>
-        </div>
-        <label>${t().partnerCode}<textarea id="pc" class="code" rows="3" placeholder="${t().pastePh}">${esc(G().partnerCode)}</textarea></label>
+    const p = S.partner || "?";
+    return `${top({ back: "editAnswers", title: gameTitle() })}
+    <main class="tabpage done">
+      <span class="badge" aria-hidden="true">🎉</span>
+      <h1 class="display" data-scr="${esc(t().doneH)}">${esc(t().doneH)}</h1>
+      <p class="lead">${t().doneBody(esc(suf(p, "gen")))}</p>
+      <section class="step-card">
+        <div class="step"><span class="num">1</span><b>${t().step1(esc(suf(p, "dat")))}</b></div>
+        <button class="btn primary" data-act="share">${ic("share")} ${t().sendLink}</button>
+        <button class="link" data-act="copy">${ic("copy")} <span>${t().orCopy}</span></button>
+      </section>
+      <section class="step-card">
+        <div class="step"><span class="num n2">2</span><b>${t().step2(esc(p))}</b></div>
+        <textarea id="pc" class="code" rows="2" placeholder="${t().codePh}" aria-label="${t().partnerCode}">${esc(G().partnerCode)}</textarea>
         <p class="err" id="err"></p>
-        <button class="btn primary big" data-act="together">${t().openTogether}</button>
-        <button class="btn ghost" data-act="editAnswers">${t().back}</button>
-      </div>
+        <button class="btn primary" data-act="together" ${G().partnerCode ? "" : "disabled"}>${t().openTogether}</button>
+      </section>
     </main>`;
   },
 
@@ -288,16 +438,15 @@ const screens = {
     bg.setScene("home");
     const p = partnerData();
     const days = daysTogether(S.date || p.date);
-    return `${top()}
+    return `${top({ back: "home", title: gameTitle() })}
     <main class="center">
-      <div class="card glass">
-        <div class="chip">${GM().emoji} ${esc(L(GM().title))}</div>
-        <div class="names"><span>${esc(S.me)}</span><b class="beat">♥</b><span>${esc(p.me)}</span></div>
-        ${days ? `<div class="days"><b data-count="${days}">0</b> ${t().days}</div>` : ""}
-        <h2 class="h" data-scr="${esc(t().readyTitle)}">${esc(t().readyTitle)}</h2>
-        <p>${t().readyText}</p>
-        <button class="btn primary big" data-act="rStart">${t().reveal} ✨</button>
-      </div>
+      <section class="ready-card">
+        <span class="avs big">${av(S.me, 1, "lg")}<span class="hb">❤️</span>${av(p.me, 2, "lg")}</span>
+        ${days ? `<p class="days"><b data-count="${days}">0</b> ${t().days}</p>` : ""}
+        <h1 class="display" data-scr="${esc(t().readyTitle)}">${esc(t().readyTitle)}</h1>
+        <p class="lead">${t().readyText}</p>
+      </section>
+      <div class="actionbar"><button class="btn primary big" data-act="rStart">${t().reveal} ✨</button></div>
     </main>`;
   },
 
@@ -318,13 +467,13 @@ const screens = {
 
     if (isGuess()) {
       // екі бағыт: мен → ол (менің болжамым vs оның шын жауабы), ол → мен
-      const dir = (key, guesser, owner, gv, rv, i) => {
+      const dir = (key, guesser, owner, gk, ok, gv, rv, i) => {
         const v = pt?.[key];
         let verdict = "";
         if (open) {
           verdict = v === undefined
             ? `<div class="row two">
-                 <button class="btn ghost" data-act="judge" data-dir="${key}" data-v="0">${t().wrong}</button>
+                 <button class="btn secondary" data-act="judge" data-dir="${key}" data-v="0">${t().wrong}</button>
                  <button class="btn primary" data-act="judge" data-dir="${key}" data-v="10">${t().right}</button>
                </div>`
             : `<p class="verdict sm ${v ? "ok" : "no"}">${v ? t().guessed : t().missed}</p>`;
@@ -335,13 +484,13 @@ const screens = {
         <div class="dir" data-key="${key}">
           <div class="dir-h">${esc(guesser)} → ${esc(owner)}</div>
           <div class="pair sm">
-            ${flip(t().guessLbl(guesser), show(q, gv?.g), open, i)}
-            ${flip(t().realLbl(owner), show(q, rv?.s), open, i + 1)}
+            ${flip(t().guessLbl(guesser), show(q, gv?.g), open, i, gk, guesser)}
+            ${flip(t().realLbl(owner), show(q, rv?.s), open, i + 1, ok, owner)}
           </div>
           ${verdict}
         </div>`;
       };
-      body = dir("ab", S.me, p.me, a, b, 0) + dir("ba", p.me, S.me, b, a, 2);
+      body = dir("ab", S.me, p.me, 1, 2, a, b, 0) + dir("ba", p.me, S.me, 2, 1, b, a, 2);
       complete = pt && pt.ab !== undefined && pt.ba !== undefined;
     } else {
       let verdict = "";
@@ -351,31 +500,31 @@ const screens = {
         verdict = pt === undefined
           ? `${hint}<p class="judge">${t().judge}</p>
              <div class="row three">
-               <button class="btn ghost" data-act="judge" data-v="0">${t().no}</button>
-               <button class="btn ghost" data-act="judge" data-v="5">${t().half}</button>
+               <button class="btn secondary" data-act="judge" data-v="0">${t().no}</button>
+               <button class="btn secondary" data-act="judge" data-v="5">${t().half}</button>
                <button class="btn primary" data-act="judge" data-v="10">${t().yes}</button>
              </div>`
           : `<p class="verdict ${pt ? "ok" : "no"}">${pt ? t().match : t().diff}</p>`;
       }
       body = `<div class="pair">
-          ${flip(S.me, show(q, a, S), open, 0)}
-          ${flip(p.me, show(q, b, p), open, 1)}
+          ${flip(S.me, show(q, a, S), open, 0, 1)}
+          ${flip(p.me, show(q, b, p), open, 1, 2)}
         </div>${verdict}`;
       complete = pt !== undefined;
     }
+    const last = G().rv.qi === QS().length - 1;
 
-    return `${top()}
-    <main>
-      ${progress(G().rv.qi, QS().length)}
-      <div class="card glass q">
-        <div class="chip">${esc(L(q.scene.title))}${q.scene.time ? ` · ${q.scene.time}` : ""}</div>
+    return `${top({ back: "home", close: true, title: gameTitle(), sub: `${G().rv.qi + 1} / ${QS().length}`, prog: G().rv.qi })}
+    <main class="play reveal">
+      <section class="rcard">
+        <span class="scene-chip">${SCENE_IC[q.scene.id] || "✨"} ${esc(L(q.scene.title))}${q.scene.time ? ` · ${q.scene.time}` : ""}</span>
         ${storyHtml(q, S.me, p.me)}
-        <h2 class="qtext">${esc(L(q))}</h2>
+        <h2 class="rq-title">${esc(L(q))}</h2>
         ${open && ensureRqClips().cat ? `<div class="ai-chip">${ensureRqClips().cat.emoji} ${esc(L(ensureRqClips().cat.label))}</div>` : ""}
         ${body}
-        ${!open ? `<button class="btn primary big" data-act="rOpen">${t().reveal}</button>` : ""}
-        ${open && complete ? `<button class="btn primary" data-act="rNext">${t().next} →</button>` : ""}
-      </div>
+      </section>
+      ${!open ? `<div class="actionbar"><button class="btn primary big" data-act="rOpen">${t().openAnswers} ✨</button></div>` : ""}
+      ${open && complete ? `<div class="actionbar"><button class="btn primary big" data-act="rNext">${last ? t().seeResult : `${t().next} ${ic("arrow")}`}</button></div>` : ""}
     </main>`;
   },
 
@@ -384,11 +533,12 @@ const screens = {
     const p = partnerData();
     const pts = G().rv.pts;
     const max = QS().length * 10;
-    let pct, extra = "", sub = "", tiers;
+    let pct, extra = "", stats = "", ptsLine = "", tiers;
     if (isGuess()) {
       const ab = QS().reduce((s, q) => s + (pts[q.id]?.ab || 0), 0);
       const ba = QS().reduce((s, q) => s + (pts[q.id]?.ba || 0), 0);
       pct = Math.round(((ab + ba) / (2 * max)) * 100);
+      ptsLine = `${ab + ba} / ${2 * max} ${t().points}`;
       const bar = (from, to, v) => {
         const pc = Math.round((v / max) * 100);
         return `<div class="bar"><span>${esc(from)} → ${esc(to)}</span><div><i style="width:${pc}%"></i></div><b>${pc}%</b></div>`;
@@ -396,9 +546,16 @@ const screens = {
       extra = `<div class="bars"><div class="lbl">${t().whoKnows}</div>${bar(S.me, p.me, ab)}${bar(p.me, S.me, ba)}</div>`;
       tiers = t().knowTiers;
     } else {
-      const total = QS().reduce((s, q) => s + (pts[q.id] || 0), 0);
+      const vals = QS().map((q) => pts[q.id] || 0);
+      const total = vals.reduce((s, v) => s + v, 0);
       pct = Math.round((total / max) * 100);
-      sub = `<div class="fine">${total} / ${max} ${t().points}</div>`;
+      ptsLine = `${total} / ${max} ${t().points}`;
+      const cnt = (x) => vals.filter((v) => v === x).length;
+      stats = `<div class="stats">
+        <div><b class="mint">${cnt(10)}</b><small>${t().stSame}</small></div>
+        <div><b class="gold">${cnt(5)}</b><small>${t().stHalf}</small></div>
+        <div><b class="rose">${cnt(0)}</b><small>${t().stDiff}</small></div>
+      </div>`;
       tiers = t().tiers;
       if (GM().quest) {
         // Квест маршруты: әр қадамда кім не таңдады
@@ -417,28 +574,28 @@ const screens = {
     const [, title, text] = tiers.find(([min]) => pct >= min);
     const w = winnerInfo(p, pct);
     lastResult = { pct, title, line: w.line };
+    if (G().last?.pct !== pct || G().last?.title !== title) { G().last = { pct, title }; save(); }
     const phil = philosopher(p);
-    return `${top()}
-    <main class="center">
-      <div class="card glass">
-        <div class="chip">${GM().emoji} ${t().result}</div>
-        <div class="names"><span>${esc(S.me)}</span><b class="beat">♥</b><span>${esc(p.me)}</span></div>
-        <div class="score"><b data-count="${pct}">0</b>%</div>
-        ${sub}
-        <h2 class="h" data-scr="${esc(title)}">${esc(title)}</h2>
-        <p>${text}</p>
-        ${extra}
-        <div class="winner">${esc(w.line)}</div>
-        ${phil ? `<p class="fine">${esc(phil)}</p>` : ""}
+    return `${top({ back: "home", title: gameTitle() })}
+    <main class="tabpage result">
+      <div class="ring-big">${ringSvg(pct, 208, 14)}<div class="ring-n"><b><span data-count="${pct}">0</span>%</b><small>${ptsLine}</small></div></div>
+      <div class="pair-names">${av(S.me, 1, "sm")}<span>${esc(S.me)} & ${esc(p.me)}</span>${av(p.me, 2, "sm")}</div>
+      <h1 class="display center" data-scr="${esc(title)}">${esc(title)}</h1>
+      <p class="lead center">${text}</p>
+      ${stats}
+      ${extra}
+      <div class="winner">${esc(w.line)}</div>
+      ${phil ? `<p class="fine">${esc(phil)}</p>` : ""}
+      <div class="actions">
         <button class="btn primary big" data-act="toWish">${t().wishBtn}</button>
-        <button class="btn ghost" data-act="story">${t().storyBtn}</button>
-        <button class="btn ghost" data-act="rStart">${t().again}</button>
-        <button class="btn ghost" data-act="home">${t().chooseGame}</button>
-        <button class="btn ghost" data-act="reset">${t().reset}</button>
+        <div class="row">
+          <button class="btn secondary" data-act="story">${t().storyShort}</button>
+          <button class="btn secondary" data-act="rStart">${t().againShort}</button>
+        </div>
+        <button class="link" data-act="reset">${t().reset}</button>
       </div>
     </main>`;
   },
-
   // Жеңімпаз тілек айтады / тең болса — шешуші раунд / команда ұтылса — жаза
   wish() {
     bg.setScene("tree");
@@ -478,12 +635,11 @@ const screens = {
         <textarea id="wish" class="txt" maxlength="200" rows="2" placeholder="${t().wishPh}">${esc(g.wish || "")}</textarea>
         <div class="row two"><button class="btn primary" data-act="saveWish">${t().saveWish}</button>${doneBtn}</div>`;
     }
-    return `${top()}
+    return `${top({ back: "toResult", title: gameTitle() })}
     <main class="center">
       <div class="card glass">
-        <div class="chip">${GM().emoji} ${esc(w.line)}</div>
+        <div class="chip">${esc(w.line)}</div>
         ${body}
-        <button class="btn ghost" data-act="toResult">${t().toResult}</button>
       </div>
     </main>`;
   },
@@ -523,10 +679,9 @@ const screens = {
           </div>
         </div>
       </div>` : "";
-    return `${top()}
-    <main>
+    return `${top({ back: "home", title: "🛠️ " + esc(t().buildTitle) })}
+    <main class="tabpage">
       <div class="card glass">
-        <h2 class="h" data-scr="${esc(t().buildTitle)}">${esc(t().buildTitle)}</h2>
         <label>${t().gameName}<input data-bf="title" maxlength="40" value="${esc(d.title)}"></label>
         <div class="lbl">${t().modeLbl}</div>
         <div class="row two">
@@ -537,7 +692,6 @@ const screens = {
         ${d.qs.length < 15 ? `<button class="btn ghost" data-act="bAdd">${t().addQ}</button>` : ""}
         <p class="err" id="err"></p>
         <button class="btn primary big" data-act="bSave">${t().saveGame}</button>
-        <button class="btn ghost" data-act="home">${t().back}</button>
       </div>
     </main>${picker}`;
   },
@@ -722,8 +876,10 @@ function continueGame() {
 // ---------- әрекеттер ----------
 const actions = {
   home() { notice = ""; go("home"); },
-  lang() { S.lang = S.lang === "kk" ? "ru" : "kk"; save(); render(); },
+  lang() { S.lang = S.lang === "kk" ? "ru" : "kk"; save(); rerender(); },
   setup() { afterSetup = null; go("setup"); },
+  tabRes() { notice = ""; go("results"); },
+  openRes(el) { S.cur = el.dataset.g; go(partnerData() ? "result" : "done"); },
   open(el) {
     S.cur = el.dataset.g;
     notice = "";
@@ -789,17 +945,17 @@ const actions = {
   },
   editAnswers() { G().qi = QS().length - 1; go("q"); },
   async copy(el) {
-    const ta = $(".code");
-    try { await navigator.clipboard.writeText(ta.value); } catch { ta.select(); document.execCommand("copy"); }
-    el.textContent = t().copied;
+    try { await navigator.clipboard.writeText(encode(myPayload())); } catch {}
+    (el.querySelector("span") || el).textContent = t().copied;
   },
+  haveLink() { linkHint = !linkHint; rerender(); },
   async share() {
     const url = `${location.origin}${location.pathname}#c=${encode(myPayload())}`;
     if (navigator.share) {
       try { await navigator.share({ title: "LoveGames", text: t().shareText, url }); } catch {}
     } else {
       try { await navigator.clipboard.writeText(`${t().shareText} ${url}`); } catch {}
-      $('[data-act="copy"]').textContent = t().copied;
+      const c = $('[data-act="copy"] span'); if (c) c.textContent = t().copied;
     }
   },
   together() {
@@ -863,7 +1019,7 @@ const actions = {
       if (winClip) memeItem(winClip, S.lang, "big");
       else { play("win"); meme("win", S.lang, "big"); }
       winClip = null;
-      setTimeout(() => { heartsAt($(".score")); setTimeout(() => heartsAt($(".score")), 500); }, 300);
+      setTimeout(() => { heartsAt($(".ring-big")); setTimeout(() => heartsAt($(".ring-big")), 500); }, 300);
       return;
     }
     G().rv.qi++;
@@ -873,7 +1029,8 @@ const actions = {
     S.muted = !S.muted;
     setMuted(S.muted);
     save();
-    el.textContent = S.muted ? "🔇" : "🔊";
+    if (screen === "setup") return rerender();
+    app.querySelectorAll('[data-act="mute"]').forEach((b) => (b.innerHTML = ic(S.muted ? "mute" : "sound")));
   },
   // --- тілек / жаза ---
   toWish() { go("wish"); },
@@ -981,6 +1138,11 @@ app.addEventListener("click", (e) => {
 
 // Мәтін жазған сайын сақтаймыз (бет жаңарса да жоғалмайды)
 app.addEventListener("input", (e) => {
+  if (e.target.matches("[data-pf]") && screen === "setup" && !afterSetup && S.me) {
+    const v = e.target.value.trim();
+    if (e.target.id === "date" || v) { S[e.target.id] = v; save(); }
+  }
+  if (e.target.id === "pc") { const b = $('[data-act="together"]'); if (b) b.disabled = !e.target.value.trim(); }
   if (e.target.matches("textarea.txt[data-f]")) { setVal(e.target.dataset.f, e.target.value); armIdle(); liveType(e.target); }
   const bf = e.target.dataset.bf;
   if (bf && S.draft && bf !== "type") {
@@ -1019,6 +1181,8 @@ function render() {
   clearTimeout(idleT);
   app.innerHTML = screens[screen]();
   document.documentElement.lang = S.lang;
+  document.body.dataset.s = screen;
+  document.body.classList.toggle("tabs", !!app.querySelector(".tabbar"));
   app.querySelectorAll("[data-scr]").forEach((el) => scramble(el, el.dataset.scr));
   app.querySelectorAll("[data-count]").forEach(countUp);
   app.querySelectorAll("[data-type]").forEach(typeOut);
