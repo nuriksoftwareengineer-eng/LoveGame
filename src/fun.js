@@ -139,12 +139,13 @@ export function analyze(text) {
   const toks = tokens(text);
   let best = null;
   for (const c of CATEGORIES) {
-    let score = 0;
+    let score = 0, hit = "";
     for (const w of c.words) {
       const phrase = /[^\p{L}\p{N}]/u.test(w); // бос орын, эмодзи, 18+
-      if (phrase ? raw.includes(w) : toks.some((t) => t.startsWith(w))) score += c.w;
+      const found = phrase ? (raw.includes(w) ? w.trim() : "") : toks.find((t) => t.startsWith(w));
+      if (found) { score += c.w; hit ||= found; }
     }
-    if (score && (!best || score > best.score)) best = { cat: c, score };
+    if (score && (!best || score > best.score)) best = { cat: c, score, hit };
   }
   return best;
 }
@@ -201,9 +202,13 @@ export function memeItem(it, lang = "kk", size = "toast") {
     media.className = "memoji";
     media.textContent = it.emoji || "✨";
   }
-  const cap = document.createElement("div");
-  cap.textContent = text;
-  el.append(media, cap);
+  el.append(media);
+  // видеода тек видеоның өзі (мәтіні memes.js-те сақталған, салыстыру үшін)
+  if (!it.video) {
+    const cap = document.createElement("div");
+    cap.textContent = text;
+    el.append(cap);
+  }
   layer.replaceChildren(el);
   hideT = setTimeout(() => hide(el), ms);
 }

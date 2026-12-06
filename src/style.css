@@ -367,8 +367,14 @@ textarea.code { font: 12px/1.4 var(--mono); color: var(--gold2); word-break: bre
 .game:active { transform: scale(.97) rotate(-.4deg); }
 @keyframes bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-4px) rotate(-4deg); } }
 @media (prefers-reduced-motion: reduce) { .gicon, .game { animation: none; } }
-.ai-live {
-  width: fit-content; margin: 6px 0 2px auto; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-  color: var(--gold2); background: rgba(255,207,90,.12); border: 1px solid rgba(255,207,90,.35);
-  animation: memeIn .4s cubic-bezier(.2,1.4,.4,1) both;
+.ai-joke {
+  position: relative; width: fit-content; max-width: 92%; margin: 2px 0 10px auto; padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px; font-size: 14px; font-weight: 600; line-height: 1.35;
+  color: #1a1020; background: linear-gradient(135deg, var(--gold2), #ff9a7a);
+  box-shadow: 0 6px 18px rgba(255,150,90,.3);
+  animation: memeIn .45s cubic-bezier(.2,1.4,.4,1) both;
+}
+.ai-joke::after {
+  content: ""; position: absolute; right: 14px; bottom: -6px; width: 12px; height: 12px;
+  background: #ff9a7a; transform: rotate(45deg); border-radius: 2px;
 }

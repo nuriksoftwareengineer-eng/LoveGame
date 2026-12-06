@@ -9,7 +9,7 @@ import { loadState, saveState, encode, decode } from "./store.js";
 import { play, meme, memeItem, clipFor, analyze, clipForCat, similarity, pickClip, prepare, unlockAudio, setMuted } from "./fun.js";
 import { sanitizeDef, defToGame } from "./custom.js";
 import { storyCard } from "./card.js";
-import { CLIPS } from "./memes.js";
+import { CLIPS, JOKES_ANY } from "./memes.js";
 
 const BASE = import.meta.env.BASE_URL;
 const thumb = (key) => `${BASE}memes/thumbs/${CLIPS[key].video.split("/").pop().replace(".mp4", ".jpg")}`;
@@ -607,22 +607,40 @@ function enterFx(s) {
 // және сол санаттың кішкентай видеосын шығарамыз (бір сұраққа бір рет).
 let typeT = 0;
 const typeShown = new Set();
+const jokeMemo = {};
+// Жауапқа әзіл: санат табылса — соның әзілі (сөзін тырнақшамен), әйтпесе жалпы әзіл
+function jokeFor(an, text, key) {
+  const list = an ? an.cat.jokes?.[S.lang] : text.trim().length >= 8 ? JOKES_ANY[S.lang] : null;
+  if (!list) return "";
+  const id = key + ":" + (an ? an.cat.id : "any");
+  jokeMemo[id] ??= (Math.random() * list.length) | 0; // бір сұрақта әзіл секіріп ауыспасын
+  const w = String(an?.hit || "").slice(0, 24);
+  return list[jokeMemo[id]].replace(/\{w\}/g, w).replace(/\{p\}/g, S.partner || (S.lang === "ru" ? "партнёр" : "серігің"));
+}
+
 function liveType(ta) {
   clearTimeout(typeT);
   typeT = setTimeout(() => {
     if (!ta.isConnected || screen !== "q") return;
     const an = analyze(ta.value);
-    let chip = ta.nextElementSibling?.classList.contains("ai-live") ? ta.nextElementSibling : null;
-    if (!an) { chip?.remove(); return; }
-    if (!chip) {
-      chip = document.createElement("div");
-      chip.className = "ai-live";
-      ta.after(chip);
+    const key = S.cur + ":" + QS()[G().qi].id + ":" + (ta.dataset.f || "");
+    const joke = ta.dataset.f === "g" ? "" : jokeFor(an, ta.value, key); // болжау өрісінде әзіл жоқ
+    let bub = ta.previousElementSibling?.classList.contains("ai-joke") ? ta.previousElementSibling : null;
+    if (!joke) { bub?.remove(); return; }
+    if (!bub) {
+      bub = document.createElement("div");
+      bub.className = "ai-joke";
+      ta.before(bub);
     }
-    chip.textContent = `${an.cat.emoji} ${L(an.cat.label)}`;
-    const key = S.cur + ":" + QS()[G().qi].id;
-    if (typeShown.has(key)) return;
-    typeShown.add(key);
+    if (bub.dataset.j !== joke) {
+      bub.dataset.j = joke;
+      bub.textContent = `${an ? an.cat.emoji : "🤖"} ${joke}`;
+      bub.style.animation = "none"; void bub.offsetWidth; bub.style.animation = "";
+    }
+    if (!an) return;
+    const qkey = S.cur + ":" + QS()[G().qi].id;
+    if (typeShown.has(qkey)) return;
+    typeShown.add(qkey);
     clearTimeout(idleT); // ойлану мемі қабаттаспасын
     memeItem(clipForCat(an.cat), S.lang, "toast");
   }, 1200);
