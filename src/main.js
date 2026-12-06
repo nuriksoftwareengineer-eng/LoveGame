@@ -6,9 +6,13 @@ import "./style.css";
 import { AsciiBg, scramble } from "./ascii.js";
 import { GAMES, T } from "./content.js";
 import { loadState, saveState, encode, decode } from "./store.js";
-import { play, meme, memeItem, clipFor, clipByText, pickClip, prepare, unlockAudio, setMuted } from "./fun.js";
+import { play, meme, memeItem, clipFor, analyze, clipForCat, similarity, pickClip, prepare, unlockAudio, setMuted } from "./fun.js";
 import { sanitizeDef, defToGame } from "./custom.js";
 import { storyCard } from "./card.js";
+import { CLIPS } from "./memes.js";
+
+const BASE = import.meta.env.BASE_URL;
+const thumb = (key) => `${BASE}memes/thumbs/${CLIPS[key].video.split("/").pop().replace(".mp4", ".jpg")}`;
 
 const app = document.getElementById("app");
 const bg = new AsciiBg(document.getElementById("bg"), document.getElementById("fx"));
@@ -169,32 +173,46 @@ const screens = {
     bg.setScene("tree");
     const days = daysTogether(S.date);
     const list = [...Object.values(GAMES), ...(S.customDef ? [gameById("custom")] : [])];
-    const cards = list.map((g) => {
+    const cards = list.map((g, k) => {
       const n = countDone(g.id), total = g.questions.length;
-      const status = n === 0 ? t().notStarted : n === total ? t().filled : `${n} / ${total}`;
-      const mail = S.games[g.id]?.partnerCode ? " · 💌" : "";
+      const st = S.games[g.id];
+      const full = n === total;
+      const btn = full && st?.partnerCode ? t().openBtn : full ? t().doneBtn : n ? t().contBtn : t().startBtn;
       return `
-      <button class="game glass" data-act="open" data-g="${g.id}">
-        <span class="emoji">${g.emoji}</span>
+      <button class="game glass ${g.custom ? "mine" : ""}" data-act="open" data-g="${g.id}" style="--k:${k}">
+        <span class="gicon">${g.emoji}</span>
         <span class="gbody">
           <b>${esc(L(g.title))}</b>
           <small>${esc(L(g.desc))}</small>
-          <em>${status}${mail}</em>
+          <span class="gmeta">${t().qCount(total)} · ${t().mins(Math.max(5, Math.round(total * 1.2)))}${st?.partnerCode ? " · 💌" : ""}</span>
+          <span class="gbar"><i style="width:${(n / total) * 100}%"></i></span>
         </span>
+        <span class="gbtn">${btn} ›</span>
       </button>`;
     }).join("");
     return `${top()}
-    <main class="center">
-      <h1 class="title" data-scr="LoveGames">LoveGames</h1>
-      <p class="tag">${t().tagline}</p>
+    <main class="center home">
+      <section class="hero">
+        <h1 class="title" data-scr="LoveGames">LoveGames</h1>
+        <p class="tag">${t().tagline}</p>
+      </section>
       ${notice ? `<p class="note glass">${t().gotCode}</p>` : ""}
       ${S.me ? `
         <div class="couple glass">
-          <span>${esc(S.me)} <b class="beat">♥</b> ${esc(S.partner)}${days ? ` · <i>${days} ${t().days}</i>` : ""}</span>
+          <span class="cnames">${esc(S.me)} <b class="beat">♥</b> ${esc(S.partner)}</span>
+          ${days ? `<span class="cdays">${days} ${t().days}</span>` : ""}
           <button class="mini" data-act="setup">${t().edit}</button>
-        </div>` : `<p class="intro">${t().intro}</p>`}
+        </div>` : `<p class="intro glass">${t().intro}</p>`}
+      <div class="sec-h">${t().gamesLbl}</div>
       <div class="games">${cards}</div>
-      <button class="btn ghost build-btn" data-act="build">${S.customDef ? t().editGame : "➕ " + t().buildTitle}</button>
+      <button class="game glass build" data-act="build">
+        <span class="gicon">➕</span>
+        <span class="gbody">
+          <b>${S.customDef ? t().editGame : t().buildTitle}</b>
+          <small>${t().buildDesc}</small>
+        </span>
+        <span class="sticker">${t().newSticker}</span>
+      </button>
       <p class="fine">🔒 ${t().privacy}</p>
     </main>`;
   },
@@ -310,6 +328,8 @@ const screens = {
                  <button class="btn primary" data-act="judge" data-dir="${key}" data-v="10">${t().right}</button>
                </div>`
             : `<p class="verdict sm ${v ? "ok" : "no"}">${v ? t().guessed : t().missed}</p>`;
+          if (v === undefined && typeof gv?.g === "string" && typeof rv?.s === "string" && similarity(gv.g, rv.s) >= 0.5)
+            verdict = `<p class="ai-hint">${t().aiSame}</p>` + verdict;
         }
         return `
         <div class="dir" data-key="${key}">
@@ -326,8 +346,10 @@ const screens = {
     } else {
       let verdict = "";
       if (open) {
+        const hint = typeof a === "string" && typeof b === "string" && similarity(a, b) >= 0.5
+          ? `<p class="ai-hint">${t().aiSame}</p>` : "";
         verdict = pt === undefined
-          ? `<p class="judge">${t().judge}</p>
+          ? `${hint}<p class="judge">${t().judge}</p>
              <div class="row three">
                <button class="btn ghost" data-act="judge" data-v="0">${t().no}</button>
                <button class="btn ghost" data-act="judge" data-v="5">${t().half}</button>
@@ -349,6 +371,7 @@ const screens = {
         <div class="chip">${esc(L(q.scene.title))}${q.scene.time ? ` · ${q.scene.time}` : ""}</div>
         ${storyHtml(q, S.me, p.me)}
         <h2 class="qtext">${esc(L(q))}</h2>
+        ${open && ensureRqClips().cat ? `<div class="ai-chip">${ensureRqClips().cat.emoji} ${esc(L(ensureRqClips().cat.label))}</div>` : ""}
         ${body}
         ${!open ? `<button class="btn primary big" data-act="rOpen">${t().reveal}</button>` : ""}
         ${open && complete ? `<button class="btn primary" data-act="rNext">${t().next} →</button>` : ""}
@@ -480,7 +503,26 @@ const screens = {
         <input data-bf="text" data-i="${i}" maxlength="120" value="${esc(q.t)}" placeholder="${t().qPh}">
         ${q.type === "choice" ? `<div class="opts two">${[0, 1, 2, 3].map((k) =>
           `<input data-bf="opt" data-i="${i}" data-k="${k}" maxlength="40" value="${esc(q.o?.[k] || "")}" placeholder="${t().optPh(k + 1)}">`).join("")}</div>` : ""}
+        <div class="bm"><span>${t().memeLbl}</span>${["ok", "no"].map((k) => {
+          const key = q.m?.[k];
+          return `<button class="bm-pick" data-act="bMeme" data-i="${i}" data-k="${k}">
+            ${key && CLIPS[key] ? `<img src="${thumb(key)}" alt="">` : `<i>🎲</i>`}<b>${k === "ok" ? "✅" : "❌"}</b></button>`;
+        }).join("")}</div>
       </div>`).join("");
+    // мем таңдау галереясы
+    const pk = S.pickMeme;
+    const picker = pk ? `
+      <div class="picker" data-act="pClose">
+        <div class="picker-in glass">
+          <div class="picker-h"><b>${pk.k === "ok" ? t().memeOk : t().memeNo}</b><button class="mini" data-act="pClose">✕</button></div>
+          <div class="pgrid">
+            <button class="pc ${!d.qs[pk.i]?.m?.[pk.k] ? "on" : ""}" data-act="pSet" data-v=""><i>🎲</i><span>${t().memeAuto}</span></button>
+            ${Object.entries(CLIPS).map(([k, c]) => `
+            <button class="pc ${d.qs[pk.i]?.m?.[pk.k] === k ? "on" : ""}" data-act="pSet" data-v="${k}">
+              <img src="${thumb(k)}" alt="" loading="lazy"><span>${esc(L(c.text))}</span></button>`).join("")}
+          </div>
+        </div>
+      </div>` : "";
     return `${top()}
     <main>
       <div class="card glass">
@@ -497,7 +539,7 @@ const screens = {
         <button class="btn primary big" data-act="bSave">${t().saveGame}</button>
         <button class="btn ghost" data-act="home">${t().back}</button>
       </div>
-    </main>`;
+    </main>${picker}`;
   },
 };
 
@@ -533,15 +575,20 @@ function philosopher(p) {
 
 // 5 секунд жауап болмаса — жоғарыдан кішкентай мем (бір сұраққа бір рет)
 const idleShown = new Set();
+const lastIdle = {};
 function armIdle() {
   clearTimeout(idleT);
   if (screen !== "q") return;
   const q = QS()[G().qi];
   const key = S.cur + ":" + q.id;
   if (idleShown.has(key)) return;
+  // қатарынан шықпасын: соңғы ойлану мемінен кейін кемі 2 сұрақ өтсін
+  const gap = G().qi - (lastIdle[S.cur] ?? -9);
+  if (Math.abs(gap) < 2) return;
   idleT = setTimeout(() => {
     if (screen !== "q" || QS()[G().qi] !== q || answered(G().ans[q.id])) return;
     idleShown.add(key);
+    lastIdle[S.cur] = G().qi;
     if (thinkClip) memeItem(thinkClip, S.lang, "toast");
     else { meme("think", S.lang); play("think"); }
   }, 5000);
@@ -556,6 +603,31 @@ function enterFx(s) {
   }
 }
 
+// Жазып жатқанда: адам 1.2 сек тоқтаса — мәтінді талдап, санатын көрсетеміз
+// және сол санаттың кішкентай видеосын шығарамыз (бір сұраққа бір рет).
+let typeT = 0;
+const typeShown = new Set();
+function liveType(ta) {
+  clearTimeout(typeT);
+  typeT = setTimeout(() => {
+    if (!ta.isConnected || screen !== "q") return;
+    const an = analyze(ta.value);
+    let chip = ta.nextElementSibling?.classList.contains("ai-live") ? ta.nextElementSibling : null;
+    if (!an) { chip?.remove(); return; }
+    if (!chip) {
+      chip = document.createElement("div");
+      chip.className = "ai-live";
+      ta.after(chip);
+    }
+    chip.textContent = `${an.cat.emoji} ${L(an.cat.label)}`;
+    const key = S.cur + ":" + QS()[G().qi].id;
+    if (typeShown.has(key)) return;
+    typeShown.add(key);
+    clearTimeout(idleT); // ойлану мемі қабаттаспасын
+    memeItem(clipForCat(an.cat), S.lang, "toast");
+  }, 1200);
+}
+
 // Сәйкес / сәйкес емес реакциясы
 function react(ok) {
   const clip = rqClips[ok ? "ok" : "no"];
@@ -564,24 +636,34 @@ function react(ok) {
   meme(ok ? "match" : "mismatch", S.lang);
 }
 
+// Осы сұрақтың жазбаша жауаптары (өз сөзі не еркін мәтін)
+function answerTexts(q) {
+  const p = partnerData();
+  const flat = (x) => (x && typeof x === "object" ? [x.s, x.g] : [x]);
+  const mine = flat(G().ans[q.id]).filter((x) => typeof x === "string");
+  const theirs = flat(p?.a[q.id]).filter((x) => typeof x === "string");
+  return { mine, theirs, all: [...mine, ...theirs].join(" ") };
+}
+
+// Сұраққа видеолар: мәтіннен санат табылса — соның видеосы, әйтпесе сұрақтың өз видеосы
+function ensureRqClips() {
+  const q = QS()[G().rv.qi];
+  const key = S.cur + ":" + q.id;
+  if (rqClips.key === key) return rqClips;
+  const i = QS().indexOf(q);
+  rqClips = { key, ok: clipFor(S.cur, q, i, true), no: clipFor(S.cur, q, i, false), cat: null };
+  const an = analyze(answerTexts(q).all);
+  if (an) {
+    rqClips.cat = an.cat;
+    rqClips.ok = rqClips.no = clipForCat(an.cat);
+  }
+  prepare([rqClips.ok, rqClips.no]);
+  return rqClips;
+}
+
 // Келесі видеоларды алдын ала жүктеу
 function prepClips() {
-  if (screen === "rq") {
-    const q = QS()[G().rv.qi];
-    const key = S.cur + ":" + q.id;
-    if (rqClips.key !== key) {
-      const i = QS().indexOf(q);
-      rqClips = { key, ok: clipFor(S.cur, q.id, i, true), no: clipFor(S.cur, q.id, i, false) };
-      // өз сөзімен жазылған жауаптар болса — мәтінге сай мем
-      const p = partnerData();
-      const words = [G().ans[q.id], p?.a[q.id]]
-        .flatMap((x) => (x && typeof x === "object" ? [x.s, x.g] : [x]))
-        .filter((x) => typeof x === "string").join(" ");
-      const byText = clipByText(words);
-      if (byText) rqClips.ok = rqClips.no = byText;
-      prepare([rqClips.ok, rqClips.no]);
-    }
-  }
+  if (screen === "rq") ensureRqClips();
   if (screen === "q") {
     const key = S.cur + ":" + QS()[G().qi].id;
     if (thinkKey !== key) { thinkKey = key; thinkClip = pickClip("think"); prepare([thinkClip]); }
@@ -829,14 +911,14 @@ const actions = {
   build() {
     const d = S.customDef;
     S.draft = d
-      ? { title: d.title, mode: d.mode, qs: d.qs.map((q) => ({ type: q.type, t: q.t, o: q.o ? [...q.o, "", "", ""].slice(0, 4) : ["", "", "", ""] })) }
+      ? { title: d.title, mode: d.mode, qs: d.qs.map((q) => ({ type: q.type, t: q.t, o: q.o ? [...q.o, "", "", ""].slice(0, 4) : ["", "", "", ""], m: q.m ? { ...q.m } : undefined })) }
       : emptyDraft();
     go("build");
   },
   bMode(el) {
     S.draft.mode = el.dataset.v;
     if (S.draft.mode === "guess") S.draft.qs.forEach((q) => { if (q.type === "who") q.type = "text"; });
-    save(); render();
+    save(); rerender();
   },
   bAdd() {
     S.draft.qs.push({ type: "text", t: "", o: ["", "", "", ""] });
@@ -844,7 +926,22 @@ const actions = {
     window.scrollTo(0, document.body.scrollHeight);
     app.querySelectorAll('[data-bf="text"]')[S.draft.qs.length - 1]?.focus();
   },
-  bDel(el) { S.draft.qs.splice(Number(el.dataset.i), 1); save(); render(); },
+  // мем таңдау
+  bMeme(el) { S.pickMeme = { i: Number(el.dataset.i), k: el.dataset.k }; rerender(); },
+  pClose(el, e) {
+    if (e && e.target !== el) return; // галереяның ішін басқанда жабылмасын
+    S.pickMeme = null; rerender();
+  },
+  pSet(el) {
+    const { i, k } = S.pickMeme;
+    const q = S.draft.qs[i];
+    q.m = { ...(q.m || {}) };
+    if (el.dataset.v) { q.m[k] = el.dataset.v; memeItem(CLIPS[el.dataset.v], S.lang, "big"); }
+    else delete q.m[k];
+    S.pickMeme = null;
+    save(); rerender();
+  },
+  bDel(el) { S.draft.qs.splice(Number(el.dataset.i), 1); save(); rerender(); },
   bSave() {
     const d = S.draft;
     const bad = d.qs.some((q) => !q.t.trim() || (q.type === "choice" && (q.o || []).filter((o) => o.trim()).length < 2));
@@ -861,12 +958,12 @@ const actions = {
 app.addEventListener("click", (e) => {
   const el = e.target.closest("[data-act]");
   if (!el || el.disabled) return;
-  actions[el.dataset.act]?.(el);
+  actions[el.dataset.act]?.(el, e);
 });
 
 // Мәтін жазған сайын сақтаймыз (бет жаңарса да жоғалмайды)
 app.addEventListener("input", (e) => {
-  if (e.target.matches("textarea.txt[data-f]")) { setVal(e.target.dataset.f, e.target.value); armIdle(); }
+  if (e.target.matches("textarea.txt[data-f]")) { setVal(e.target.dataset.f, e.target.value); armIdle(); liveType(e.target); }
   const bf = e.target.dataset.bf;
   if (bf && S.draft && bf !== "type") {
     const q = S.draft.qs[Number(e.target.dataset.i)];
@@ -883,12 +980,19 @@ app.addEventListener("change", (e) => {
     const q = S.draft.qs[Number(e.target.dataset.i)];
     q.type = e.target.value;
     q.o ||= ["", "", "", ""];
-    save(); render();
+    save(); rerender();
   }
 });
 
 // Телефонда дыбыс бірінші басудан кейін ғана рұқсат етіледі
 addEventListener("pointerdown", unlockAudio, { passive: true });
+
+// Бетті қайта салу, бірақ скролл орнында қалсын
+function rerender() {
+  const y = scrollY;
+  render();
+  scrollTo(0, y);
+}
 
 function render() {
   // Серіктес коды жоқ болса, ашу экрандарына кіргізбейміз

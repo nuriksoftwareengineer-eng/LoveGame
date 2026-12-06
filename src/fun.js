@@ -1,5 +1,5 @@
 // Мем шығару және дыбыс ойнату.
-import { MEMES, SOUNDS, Q_MEMES, CLIP_POOLS, TEXT_MEMES } from "./memes.js";
+import { MEMES, SOUNDS, Q_MEMES, CLIP_POOLS, CATEGORIES, CLIPS } from "./memes.js";
 
 const BASE = import.meta.env.BASE_URL;
 let ctx = null;
@@ -97,20 +97,69 @@ function prime() {
 }
 addEventListener("pointerdown", prime, { passive: true });
 
+// ---------- «колода»: видеолар араласып, бәрі шықпайынша қайталанбайды ----------
+// Қайсысы шыққанын телефон есте сақтайды (localStorage).
+const DECK_KEY = "lovegames.decks";
+let decks = {};
+try { decks = JSON.parse(localStorage.getItem(DECK_KEY)) || {}; } catch {}
+export function deckPick(name, list) {
+  if (!list || !list.length) return null;
+  const ids = list.map((c) => c.video || c.emoji);
+  let left = (decks[name] || []).filter((id) => ids.includes(id));
+  if (!left.length) {
+    left = [...ids].sort(() => Math.random() - 0.5);
+    if (left.length > 1 && left[0] === decks["last:" + name]) left.push(left.shift());
+  }
+  const id = left.shift();
+  decks[name] = left;
+  decks["last:" + name] = id;
+  try { localStorage.setItem(DECK_KEY, JSON.stringify(decks)); } catch {}
+  return list[ids.indexOf(id)];
+}
+export const pickClip = (pool) => deckPick("pool:" + pool, CLIP_POOLS[pool]);
+
 // Сұраққа арналған видео: нақты тізімнен, әйтпесе (өз ойыны) әр 3-сұрақта кездейсоқ
-export function clipFor(gameId, qid, index, ok) {
-  const m = Q_MEMES[`${gameId}:${qid}`];
+export function clipFor(gameId, q, index, ok) {
+  const own = q.m?.[ok ? "ok" : "no"]; // өз ойынында адам өзі таңдаған мем
+  if (own && CLIPS[own]) return CLIPS[own];
+  const m = Q_MEMES[`${gameId}:${q.id}`];
   if (m) return ok ? m.ok : m.no;
-  if (gameId === "custom" && index % 3 === 2) return pick("c:" + ok, ok ? CLIP_POOLS.ok : CLIP_POOLS.no);
+  if (gameId === "custom" && index % 3 === 2) return pickClip(ok ? "ok" : "no");
   return null;
 }
-// Жауаптың мәтініне қарап видео таңдау (кілт сөздер)
-export function clipByText(text) {
-  const tx = " " + String(text || "").toLowerCase().replace(/\s+/g, " ") + " ";
-  if (tx.trim().length < 2) return null;
-  return TEXT_MEMES.find((r) => r.words.some((w) => tx.includes(w)))?.clip || null;
+
+// ---------- МӘТІНДІ ТАЛДАУ ----------
+const norm = (t) => " " + String(t || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ") + " ";
+const tokens = (t) => norm(t).split(/[^\p{L}\p{N}+]+/u).filter(Boolean);
+
+// Мәтіннен санат табу: әр сөз түбірге сәйкес келсе — ұпай
+export function analyze(text) {
+  const raw = norm(text);
+  if (raw.trim().length < 2) return null;
+  const toks = tokens(text);
+  let best = null;
+  for (const c of CATEGORIES) {
+    let score = 0;
+    for (const w of c.words) {
+      const phrase = /[^\p{L}\p{N}]/u.test(w); // бос орын, эмодзи, 18+
+      if (phrase ? raw.includes(w) : toks.some((t) => t.startsWith(w))) score += c.w;
+    }
+    if (score && (!best || score > best.score)) best = { cat: c, score };
+  }
+  return best;
 }
-export const pickClip = (pool) => pick("p:" + pool, CLIP_POOLS[pool]);
+// Санатқа сай видео (колодамен)
+export const clipForCat = (cat) => deckPick("cat:" + cat.id, cat.clips);
+
+// Екі жауаптың ұқсастығы (0…1): ортақ сөз түбірлері
+export function similarity(a, b) {
+  const st = (t) => new Set(tokens(t).filter((x) => x.length >= 3).map((x) => x.slice(0, 4)));
+  const A = st(a), B = st(b);
+  if (!A.size || !B.size) return 0;
+  let n = 0;
+  for (const x of A) if (B.has(x)) n++;
+  return n / Math.min(A.size, B.size);
+}
 
 // Мем: экранның жоғарғы жағынан түседі, ештеңені баспайды, өзі жоғалады
 export function meme(event, lang = "kk", size = "toast") {

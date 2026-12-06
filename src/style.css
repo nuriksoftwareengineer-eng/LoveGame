@@ -289,3 +289,86 @@ textarea.code { font: 12px/1.4 var(--mono); color: var(--gold2); word-break: bre
 .meme.toast.vid video { width: 130px; height: auto; max-height: 30vh; object-fit: contain; }
 .meme.big.vid { margin-top: 10vh; }
 .meme.big.vid video { width: min(68vw, 270px); height: auto; max-height: 52vh; object-fit: contain; }
+
+/* мәтін талдау */
+.ai-chip {
+  display: block; width: fit-content; margin: 10px auto 0; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  color: var(--gold2); background: rgba(255,207,90,.12); border: 1px solid rgba(255,207,90,.4);
+  animation: memeIn .5s cubic-bezier(.2,1.4,.4,1) both;
+}
+.ai-hint { text-align: center; color: #9fe8a8; font-weight: 600; margin: 8px 0 0; }
+
+/* өз ойынына мем таңдау */
+.bm { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.bm span { flex: 1; }
+.bm-pick {
+  position: relative; width: 54px; height: 54px; border-radius: 12px; overflow: hidden; padding: 0;
+  background: rgba(8,12,30,.7); border: 1px dashed var(--line); display: grid; place-items: center;
+}
+.bm-pick img { width: 100%; height: 100%; object-fit: cover; }
+.bm-pick i { font-style: normal; font-size: 22px; }
+.bm-pick b { position: absolute; right: 2px; bottom: 0; font-size: 13px; }
+.picker {
+  position: fixed; inset: 0; z-index: 15; background: rgba(2,4,12,.7); backdrop-filter: blur(4px);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.picker-in { width: min(100%, 520px); max-height: 82vh; overflow: auto; border-radius: 22px 22px 0 0; padding: 14px; }
+.picker-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; color: var(--gold2); }
+.pgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pc {
+  display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 12px; font-size: 11px; line-height: 1.2;
+  background: rgba(8,12,30,.6); border: 1px solid var(--line); color: var(--text); text-align: center;
+}
+.pc img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 9px; }
+.pc i { font-style: normal; font-size: 34px; aspect-ratio: 1; display: grid; place-items: center; }
+.pc.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(255,207,90,.35); }
+
+/* ---------- басты бет (жаңа дизайн) ---------- */
+.home { gap: 12px; }
+.hero { padding: 6vh 0 4px; }
+.home .title { font-size: clamp(38px, 12vw, 56px); }
+.home .intro { padding: 12px 14px; border-radius: 16px; margin: 0; }
+.couple { display: flex; align-items: center; gap: 10px; border-radius: 16px; padding: 10px 12px 10px 16px; }
+.cnames { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cdays { font-size: 12px; color: var(--gold2); background: rgba(255,207,90,.12); padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
+.sec-h { font: 700 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 6px 2px -2px; }
+.games { display: grid; gap: 10px; }
+.game {
+  display: grid; grid-template-columns: 56px 1fr; grid-template-rows: auto auto; column-gap: 14px; row-gap: 10px;
+  align-items: start; min-height: 128px; padding: 14px; position: relative; overflow: hidden;
+  animation: rise .5s ease both; animation-delay: calc(var(--k, 0) * 70ms);
+}
+.game::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(120% 80% at 0% 0%, rgba(255,207,90,.10), transparent 55%);
+}
+.gicon {
+  width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; font-size: 30px;
+  background: linear-gradient(145deg, rgba(255,207,90,.22), rgba(232,35,63,.18)); border: 1px solid rgba(255,207,90,.3);
+  animation: bob 3s ease-in-out infinite; animation-delay: calc(var(--k, 0) * -0.8s);
+}
+.gbody { min-width: 0; }
+.gbody b { font: 800 17px/1.25 var(--sans); color: var(--gold2); }
+.gbody small { display: block; }
+.gmeta { font-size: 12px; color: var(--gold); opacity: .85; }
+.gbar { display: block; height: 5px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 2px; }
+.gbar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--red), var(--gold)); }
+.gbtn {
+  grid-column: 1 / -1; justify-self: stretch; text-align: center; padding: 10px; border-radius: 12px;
+  font-weight: 700; font-size: 14px; color: #2a1606; background: linear-gradient(180deg, var(--gold2), var(--gold));
+}
+.game.mine .gicon { background: linear-gradient(145deg, rgba(120,200,255,.25), rgba(255,207,90,.15)); }
+.game.build { min-height: 0; border: 1.5px dashed rgba(255,207,90,.55); background: rgba(255,207,90,.06); }
+.game.build .gicon { animation: none; font-size: 26px; }
+.sticker {
+  position: absolute; top: 10px; right: -2px; transform: rotate(8deg); font: 800 10px var(--mono); letter-spacing: .1em;
+  background: var(--red); color: #fff; padding: 4px 10px; border-radius: 6px; box-shadow: 0 4px 12px rgba(232,35,63,.4);
+}
+.game:active { transform: scale(.97) rotate(-.4deg); }
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-4px) rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) { .gicon, .game { animation: none; } }
+.ai-live {
+  width: fit-content; margin: 6px 0 2px auto; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: var(--gold2); background: rgba(255,207,90,.12); border: 1px solid rgba(255,207,90,.35);
+  animation: memeIn .4s cubic-bezier(.2,1.4,.4,1) both;
+}

@@ -1,6 +1,7 @@
 // «Өз ойыныңды жаса»: адам жазған сұрақтар → кәдімгі ойын объектісі.
 // Сұрақтар кодтың ішіне салынады (def), сондықтан серігі сол сұрақтарды көреді.
 import { flat } from "./content.js";
+import { CLIPS } from "./memes.js";
 
 const MAX_Q = 15;
 const BGS = ["market", "mountain", "city", "home", "tree"];
@@ -24,6 +25,10 @@ export function sanitizeDef(d) {
     const out = { type, t: str(q?.t, 120) };
     if (type === "choice")
       out.o = (Array.isArray(q.o) ? q.o : []).map((o) => str(o, 40)).filter(Boolean).slice(0, 4);
+    // адам өзі таңдаған мемдер (тек кітапханадағы атаулар)
+    const m = {};
+    for (const k of ["ok", "no"]) if (typeof q?.m?.[k] === "string" && CLIPS[q.m[k]]) m[k] = q.m[k];
+    if (m.ok || m.no) out.m = m;
     return out;
   }).filter((q) => q.t && (q.type !== "choice" || q.o.length >= 2));
   if (!qs.length) return null;
@@ -45,6 +50,7 @@ export function defToGame(def) {
     }
     const item = { id: "c" + (i + 1), type: q.type, kk: q.t, ru: q.t };
     if (q.type === "choice") item.opts = { kk: q.o, ru: q.o };
+    if (q.m) item.m = q.m;
     scenes[si].qs.push(item);
   });
   const game = {
